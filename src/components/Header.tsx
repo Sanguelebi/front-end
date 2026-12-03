@@ -29,8 +29,6 @@ function Header() {
 
     const isLoginPage = location.pathname === '/login';
     const activeCategory = (searchParams.get('category') || '') as '' | SubjectType;
-    const activeCategoryLabel =
-        CATEGORY_OPTIONS.find((opt) => opt.value === activeCategory)?.label ?? 'კატეგორიები';
 
     // Role checks
     const role = (user.role || '').toLowerCase();
@@ -41,9 +39,10 @@ function Header() {
         role === 'program_lead' ||
         role === 'პროგრამის ხელმძღვანელი';
     const isAdmin = role === 'admin' || role === 'ადმინი';
-    // Default to student if role is student or empty/guest
-    const isStudent =
-        role === 'student' || role === 'სტუდენტი' || (!isCoordinator && !isProgramHead && !isAdmin);
+    const isStudent = role === 'student' || role === 'სტუდენტი';
+
+    // Default to guest if no recognized role is matched (or if role is empty/undefined)
+    const isGuest = !isCoordinator && !isProgramHead && !isAdmin && !isStudent;
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -103,27 +102,10 @@ function Header() {
 
                     {/* Navigation Items based on User Role */}
                     <div className="flex items-center gap-8 lg:gap-14">
-                        {/* 1. სტუდენტი (Student) - Figma Design 1 */}
+                        {isGuest && <></>}
                         {isStudent && (
                             <>
                                 <div className="relative inline-block" ref={dropdownRef}>
-                                    <button
-                                        onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                                        className="px-4 py-2 flex items-center justify-between gap-4 cursor-pointer hover:opacity-90"
-                                    >
-                                        <span className="text-background text-base lg:text-lg">
-                                            {activeCategory ? activeCategoryLabel : 'კატეგორიები'}
-                                        </span>
-                                        <Icon
-                                            icon={
-                                                isDropdownOpen
-                                                    ? 'mdi:chevron-up'
-                                                    : 'mdi:chevron-down'
-                                            }
-                                            className="text-background text-xl"
-                                        />
-                                    </button>
-
                                     {isDropdownOpen && (
                                         <div className="absolute top-full left-0 mt-2 w-52 border-background border-2 rounded-xl text-white bg-primary/95 shadow-xl z-20 overflow-hidden">
                                             {CATEGORY_OPTIONS.map((option) => {
@@ -155,7 +137,7 @@ function Header() {
                                 </div>
 
                                 <Link
-                                    to="/chooseplatform"
+                                    to="/student/choose"
                                     className="text-background text-base lg:text-lg hover:underline transition-all"
                                 >
                                     აირჩიე საგნები
@@ -177,7 +159,7 @@ function Header() {
                                     საგნები
                                 </Link>
                                 <Link
-                                    to="/requests"
+                                    to="/coordinator/requests"
                                     className={`text-background text-base lg:text-lg cursor-pointer ${
                                         location.pathname === '/requests'
                                             ? 'underline underline-offset-8 font-bold'

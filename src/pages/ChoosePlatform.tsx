@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import ChoosePlatformBanner from '@/components/ChoosePlatformBanner';
+import ChooseSubjectButton from '@/components/ChooseSubjectButton';
+import ChooseSubjectsWrapper from '@/components/ChooseSubjectsWrapper';
 import CourseCard from '@/components/CourseCard';
 import MainModal from '@/components/MainModal';
+import SubjectItem from '@/components/SubjectItem';
 import { getStudentChoosableSubjects } from '@/services/subjectService';
 import {
     addStudentPriority,
@@ -20,6 +23,8 @@ import type {
     SubjectType,
 } from '@/models/api';
 
+// This will allow you to just convert the numbers coming from the
+// API to actual days of the week.
 const DAY_NAMES: Record<number, string> = {
     1: 'ორშაბათი',
     2: 'სამშაბათი',
@@ -32,37 +37,26 @@ const DAY_NAMES: Record<number, string> = {
 
 const MAX_PRIORITIES_PER_SLOT = 3;
 
-function getPriorityLabel(priority: number): string {
-    switch (priority) {
-        case 1:
-            return 'ძირითადი არჩევანი';
-        case 2:
-            return 'სარეზერვო #1';
-        case 3:
-            return 'სარეზერვო #2';
-        default:
-            return `პრიორიტეტი #${priority}`;
-    }
-}
-
 function ChoosePlatform() {
+    // This data allows us to store all the data from our back-end APis.
+    // Specifically, associated with the selected type of the
+    // Choosable Subjects, Student Priorities and Student Allowance.
     const [selectedType, setSelectedType] = useState<SubjectType>('free');
     const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<ChoosableSubjectResponse[]>([]);
     const [allowance, setAllowance] = useState<StudentSubjectAllowance | null>(null);
 
-    const [isLoading, setIsLoading] = useState<boolean>(true);
-    const [error, setError] = useState<string | null>(null);
-
-    // 2-step modal state:
-    // Step 1: addingSlotId !== null && activeSubject === null -> Subject cards modal
-    // Step 2: addingSlotId !== null && activeSubject !== null -> Subject groups modal
     const [addingSlotId, setAddingSlotId] = useState<number | null>(null);
     const [activeSubject, setActiveSubject] = useState<ChoosableSubjectResponse | null>(null);
     const [modalError, setModalError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
+    const [error, setError] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
+
+    // Utilize a useCallback, so that we can keep a copy of this function in memory
+    // and not create/call it again, if the SubjectType hasn't changed.
     const loadData = useCallback(async (type: SubjectType) => {
         setIsLoading(true);
         setError(null);
@@ -74,6 +68,7 @@ function ChoosePlatform() {
                 getStudentAllowance(),
             ]);
 
+            // Set the data coming from the APi's.
             setPriorities(priorityList);
             setChoosableSubjects(choosableList);
             setAllowance(allowanceData);
@@ -88,11 +83,14 @@ function ChoosePlatform() {
         loadData(selectedType);
     }, [selectedType, loadData]);
 
+    // Filter it by the select button property, which is either
+    // 'free' or 'professional'.
     const filteredPriorities = useMemo(
         () => priorities.filter((p) => p.subject_type === selectedType),
         [priorities, selectedType]
     );
 
+    // TODO: Update this to also include the information about the professor.
     const groupLookup = useMemo(() => {
         const map = new Map<number, { subject: Subject; group: SubjectGroup }>();
         for (const item of choosableSubjects) {
@@ -103,30 +101,34 @@ function ChoosePlatform() {
         return map;
     }, [choosableSubjects]);
 
+    // Store the chosen group IDs in a Set, for it will be faster.
     const chosenGroupIds = useMemo(
         () => new Set<number>(priorities.map((p) => p.subject_group_id)),
         [priorities]
     );
 
     const slotIds = useMemo(() => {
-        const freeAllowance = allowance?.free_subject_allowance ?? 1;
-        const profAllowance = allowance?.professional_subject_allowance ?? 1;
+        const existing = [...new Set(filteredPriorities.map((p) => p.slot_id))].sort(
+            (a, b) => a - b
+        );
 
-        const baseSlotId = selectedType === 'free' ? 1 : freeAllowance + 1;
-        const count = Math.max(selectedType === 'free' ? freeAllowance : profAllowance, 1);
+        if (!allowance) return existing;
 
-        const expected = Array.from({ length: count }, (_, idx) => baseSlotId + idx);
-        const existing = filteredPriorities.map((p) => p.slot_id);
+        const count =
+            selectedType === 'free'
+                ? allowance.free_subject_allowance
+                : allowance.professional_subject_allowance;
 
-        return Array.from(new Set([...expected, ...existing])).sort((a, b) => a - b);
+        return Array.from({ length: count }, (_, i) => i + 1);
     }, [allowance, selectedType, filteredPriorities]);
 
-    const slotTitlePrefix =
-        selectedType === 'free' ? 'თავისუფალი არჩევანი' : 'პროფესიული არჩევანი';
+    // This could've been a function, but sure, let's not bloat up the code with
+    // any unnecessary impractical stuff.
+    const slotTitlePrefix = selectedType === 'free' ? 'თავისუფალი არჩევანი' : 'პროფესიული არჩევანი';
+    const categoryLabel = selectedType === 'free' ? 'თავისუფალი კრედიტი' : 'პროფესიული არჩევითი';
 
-    const categoryLabel =
-        selectedType === 'free' ? 'თავისუფალი კრედიტი' : 'პროფესიული არჩევითი';
-
+    // When opening modal, set the Slot ID the user is trying to add stuff to.
+    // Set the active subject to null, as the user must choose an a choosable subject.
     const openAddModal = (slotId: number) => {
         setAddingSlotId(slotId);
         setActiveSubject(null);
@@ -166,6 +168,7 @@ function ChoosePlatform() {
     };
 
     const handleDeletePriority = async (priorityId: number) => {
+        if (deletingId !== null) return;
         setDeletingId(priorityId);
         try {
             await deleteStudentPriority(priorityId);
@@ -219,7 +222,7 @@ function ChoosePlatform() {
                         </button>
                     </div>
                 ) : (
-                    <div className="flex flex-col gap-8">
+                    <div className="flex flex-col justify-center items-center gap-8">
                         {slotIds.map((slotId, index) => {
                             const slotItems = filteredPriorities
                                 .filter((p) => p.slot_id === slotId)
@@ -230,105 +233,35 @@ function ChoosePlatform() {
                             return (
                                 <section
                                     key={slotId}
-                                    className="bg-white/60 border-2 border-primary/20 rounded-3xl p-6 shadow-sm flex flex-col gap-4"
+                                    className="flex w-full flex-col items-center gap-3"
                                 >
-                                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/15 pb-3">
-                                        <div className="flex items-center gap-3">
-                                            <h3 className="text-xl font-bold text-primary">
-                                                {slotLabel}
-                                            </h3>
-                                            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-primary/10 text-primary">
-                                                {slotItems.length} / {MAX_PRIORITIES_PER_SLOT}
-                                            </span>
-                                        </div>
+                                    <h3 className="text-xl font-bold text-primary">{slotLabel}</h3>
 
-                                        <button
-                                            type="button"
-                                            disabled={!canAdd}
+                                    <ChooseSubjectsWrapper>
+                                        {slotItems.map((item, itemIndex) => {
+                                            const info = groupLookup.get(item.subject_group_id);
+                                            const subjectName =
+                                                info?.subject.Name ??
+                                                `საგნის ჯგუფი #${item.subject_group_id}`;
+                                            const groupNo =
+                                                info?.group.GroupNo ?? item.subject_group_id;
+
+                                            return (
+                                                <SubjectItem
+                                                    key={item.id}
+                                                    index={itemIndex + 1}
+                                                    subject={subjectName}
+                                                    group={groupNo}
+                                                    onDelete={() => handleDeletePriority(item.id)}
+                                                />
+                                            );
+                                        })}
+
+                                        <ChooseSubjectButton
+                                            hide={!canAdd}
                                             onClick={() => openAddModal(slotId)}
-                                            className="flex items-center gap-1.5 bg-primary text-white font-semibold px-5 py-2 rounded-full hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed transition cursor-pointer text-sm shadow"
-                                        >
-                                            <Icon icon="mdi:plus" className="size-4" />
-                                            დამატება
-                                        </button>
-                                    </div>
-
-                                    {slotItems.length > 0 ? (
-                                        <div className="flex flex-col gap-3">
-                                            {slotItems.map((item) => {
-                                                const info = groupLookup.get(item.subject_group_id);
-                                                const subjectName =
-                                                    info?.subject.Name ??
-                                                    `საგნის ჯგუფი #${item.subject_group_id}`;
-                                                const groupNo = info?.group.GroupNo;
-                                                const lecturerName = info?.group.Lecturer
-                                                    ? `${info.group.Lecturer.FirstName} ${info.group.Lecturer.LastName}`
-                                                    : null;
-                                                const schedule = info?.group
-                                                    ? `${DAY_NAMES[info.group.Day] ?? `დღე ${info.group.Day}`} · ${info.group.From} - ${info.group.To}`
-                                                    : null;
-
-                                                return (
-                                                    <div
-                                                        key={item.id}
-                                                        className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#FDEACC] border-[2px] border-[#9c784e] rounded-2xl px-5 py-4 shadow-sm"
-                                                    >
-                                                        <div className="flex flex-col gap-1">
-                                                            <div className="flex flex-wrap items-center gap-2">
-                                                                <span className="bg-primary text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
-                                                                    {getPriorityLabel(item.priority)}
-                                                                </span>
-                                                                {item.confirm && (
-                                                                    <span className="bg-green-700 text-white text-xs font-bold px-2.5 py-0.5 rounded-full">
-                                                                        დადასტურებულია
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <h4 className="font-bold text-lg text-[#3a2010]">
-                                                                {subjectName}
-                                                                {groupNo !== undefined &&
-                                                                    ` — ჯგუფი #${groupNo}`}
-                                                            </h4>
-                                                            {(lecturerName || schedule) && (
-                                                                <p className="text-sm text-[#3a2010]/80">
-                                                                    {[lecturerName, schedule]
-                                                                        .filter(Boolean)
-                                                                        .join(' · ')}
-                                                                </p>
-                                                            )}
-                                                        </div>
-
-                                                        <button
-                                                            type="button"
-                                                            disabled={deletingId === item.id}
-                                                            onClick={() =>
-                                                                handleDeletePriority(item.id)
-                                                            }
-                                                            className="flex items-center justify-center gap-1.5 bg-red-600 text-white font-semibold px-4 py-2 rounded-full hover:bg-red-700 disabled:opacity-50 transition cursor-pointer text-sm shrink-0"
-                                                        >
-                                                            <Icon
-                                                                icon="mdi:trash-can-outline"
-                                                                className="size-4"
-                                                            />
-                                                            {deletingId === item.id
-                                                                ? 'იშლება...'
-                                                                : 'წაშლა'}
-                                                        </button>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    ) : (
-                                        <div className="flex flex-col items-center justify-center py-8 text-center gap-3 text-gray-600">
-                                            <Icon
-                                                icon="mdi:book-plus-outline"
-                                                className="size-10 text-primary/50"
-                                            />
-                                            <p className="text-sm">
-                                                ამ სლოტში საგანი ჯერ არ არის არჩეული.
-                                            </p>
-                                        </div>
-                                    )}
+                                        />
+                                    </ChooseSubjectsWrapper>
                                 </section>
                             );
                         })}
