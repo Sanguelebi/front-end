@@ -5,11 +5,7 @@ import ImageCarousel from '@/components/ImageCarousel';
 import CourseSearch from '@/components/CourseSearch';
 import CourseCard from '@/components/CourseCard';
 import { Icon } from '@iconify/react';
-import {
-    getFaculties,
-    getStudentChoosableSubjects,
-    getSubjects,
-} from '@/services/subjectService';
+import { getFaculties, getStudentChoosableSubjects, getSubjects } from '@/services/subjectService';
 import type { Faculty, Subject, SubjectType } from '@/models/api';
 import type { RootState } from '@/store/store';
 
@@ -179,9 +175,11 @@ function Home() {
 
     return (
         <main className="min-h-screen bg-background py-8 px-4 md:px-8 flex flex-col gap-8 md:gap-10">
-            {/* Header / Carousel */}
-            <ImageCarousel />
-
+            <ImageCarousel
+                faculties={faculties}
+                selectedFacultyId={selectedFacultyId}
+                onFacultyChange={handleFacultyChange}
+            />
             {/* Search Bar & Faculty Filter */}
             <div className="flex flex-col gap-4 items-center w-full max-w-[1240px] mx-auto">
                 <CourseSearch
@@ -203,53 +201,16 @@ function Home() {
                         </button>
                     </div>
                 )}
-
-                {faculties.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => handleFacultyChange('')}
-                            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-                                selectedFacultyId === ''
-                                    ? 'bg-primary text-white'
-                                    : 'bg-white/70 text-[#3a2010] hover:bg-white'
-                            }`}
-                        >
-                            ყველა ფაკულტეტი
-                        </button>
-                        {faculties.map((faculty) => {
-                            const idStr = String(faculty.ID);
-                            const active = selectedFacultyId === idStr;
-                            return (
-                                <button
-                                    key={faculty.ID}
-                                    type="button"
-                                    onClick={() => handleFacultyChange(idStr)}
-                                    className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-                                        active
-                                            ? 'bg-primary text-white'
-                                            : 'bg-white/70 text-[#3a2010] hover:bg-white'
-                                    }`}
-                                >
-                                    {faculty.Name}
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
             </div>
-
             {/* Courses Grid */}
             <div className="w-full max-w-[1240px] mx-auto">
                 {activeCategory && user.id === -1 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
                         <Icon icon="mdi:lock-outline" className="size-14 text-primary/70" />
-                        <h3 className="text-xl font-bold text-primary">
-                            საჭიროა ავტორიზაცია
-                        </h3>
+                        <h3 className="text-xl font-bold text-primary">საჭიროა ავტორიზაცია</h3>
                         <p className="text-gray-600 max-w-md">
-                            სტუდენტის კატეგორიების („{activeCategoryTitle}“) სანახავად გთხოვთ შეხვიდეთ
-                            თქვენს ანგარიშში.
+                            სტუდენტის კატეგორიების („{activeCategoryTitle}“) სანახავად გთხოვთ
+                            შეხვიდეთ თქვენს ანგარიშში.
                         </p>
                         <Link
                             to="/login"

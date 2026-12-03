@@ -1,5 +1,3 @@
-import CourseCard from '@/components/CourseCard';
-import Footer from '@/components/Footer';
 import LoginCard from '@/components/LoginCard';
 
 function Login() {
@@ -15,11 +13,7 @@ function Login() {
 
                     <LoginCard />
                 </div>
-
-                <CourseCard title="Java" instructor="Irakli" category="IT" image="/course.svg" />
             </main>
-
-            <Footer />
         </>
     );
 }

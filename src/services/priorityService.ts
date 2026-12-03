@@ -25,9 +25,9 @@ export async function getStudentAllowance(): Promise<StudentSubjectAllowance | n
         const response = await apiClient.get<GetStudentAllowanceResponse>(
             '/student/subject-allowance'
         );
+        console.log(response.data.allowance);
         return response.data.allowance;
     } catch {
         return null;
     }
 }
-

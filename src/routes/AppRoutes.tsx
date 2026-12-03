@@ -1,17 +1,18 @@
-import Home from '../pages/Home.tsx';
+import Home from '@/pages/Home.tsx';
 import Login from '@/pages/Login.tsx';
 import ChoosePlatform from '@/pages/ChoosePlatform.tsx';
 import CoordinatorRequests from '@/pages/CoordinatorRequests.tsx';
-import Dashboard from '../pages/Dashboard.tsx';
+import Dashboard from '@/pages/Dashboard.tsx';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import Layout from '@/components/Layout.tsx';
 import ProtectedRoute from '@/components/ProtectedRoute.tsx';
+import { choosePlatformLoader } from './routeLoaders';
 
 export const router = createBrowserRouter([
     {
-        path: '/',
         // By including the layout here, the children
         // will all have that header and footer.
+        path: '/',
         Component: Layout,
         children: [
             {
@@ -31,23 +32,16 @@ export const router = createBrowserRouter([
                 Component: Login,
             },
             {
-                path: '/chooseplatform',
+                path: '/student/choose',
                 element: (
                     <ProtectedRoute allowedRoles={['student']}>
                         <ChoosePlatform />
                     </ProtectedRoute>
                 ),
+                loader: choosePlatformLoader,
             },
             {
-                path: '/choose',
-                element: (
-                    <ProtectedRoute allowedRoles={['student']}>
-                        <ChoosePlatform />
-                    </ProtectedRoute>
-                ),
-            },
-            {
-                path: '/requests',
+                path: '/coordinator/requests',
                 element: (
                     <ProtectedRoute allowedRoles={['coordinator']}>
                         <CoordinatorRequests />

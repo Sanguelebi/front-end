@@ -8,7 +8,13 @@ interface ChoosePlatformBannerProps {
 function ChoosePlatformBanner({ selectedType, onSelectType }: ChoosePlatformBannerProps) {
     return (
         <div className="relative text-center">
-            <img className="w-full" src="/choose.svg" alt="choose" />
+            <img
+                className="w-full"
+                src="/choose.webp"
+                alt="choose"
+                loading="eager"
+                fetchPriority="high"
+            />
 
             <div className="w-full absolute top-[25%] left-0 translate-y-[-50%] text-center text-3xl md:text-6xl font-bold text-white mt-6 md:mt-10 px-4">
                 <h1>საგნების არჩევის სივრცე</h1>

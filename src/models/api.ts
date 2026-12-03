@@ -179,4 +179,3 @@ export interface GetSubjectStudentOverviewResponse {
     message: string;
     overview: SubjectStudentOverviewResponse[];
 }
-
