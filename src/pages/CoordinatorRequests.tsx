@@ -158,10 +158,10 @@ function CoordinatorRequests() {
     const statusLabel = activeTab === 'confirmed' ? 'დადასტურებული' : 'დაუდასტურებელი';
 
     const renderSlotBlock = (slot: SlotGroup, slotIdx: number, labelPrefix: string) => (
-        <div key={slot.key} className="mb-5">
+        <div key={slot.key} className="mb-1">
             <div className="flex items-center justify-between px-1">
-                <h4 className="text-background font-bold text-sm md:text-base">
-                    {labelPrefix} #{slotIdx + 1}
+                <h4 className="text-background font-bold text-2xl mb-3">
+                    {slotIdx + 1}. {labelPrefix}
                 </h4>
             </div>
 
@@ -189,16 +189,8 @@ function CoordinatorRequests() {
                             >
                                 {/* Left: Priority Badge + Subject / Group */}
                                 <div className=" flex flex-wrap items-center gap-2.5 min-w-0">
-                                    <span className="bg-primary text-background text-xs font-bold px-3 py-1 rounded-full shrink-0">
-                                        #{item.priority} პრიორიტეტი
-                                    </span>
-
                                     <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2.5 text-sm">
-                                        <span className="font-bold">
-                                            {subjectTitle
-                                                ? `${subjectTitle} (ჯგუფი #${item.subject_group_id})`
-                                                : `ჯგუფი #${item.subject_group_id}`}
-                                        </span>
+                                        <h4 className="font-bold">პრიტოგრაფია</h4>
 
                                         {(lecturer || day || timeRange) && (
                                             <span className="text-xs text-primary/80 font-medium">
@@ -211,14 +203,18 @@ function CoordinatorRequests() {
                                 </div>
 
                                 {/* Right: Action Button */}
-                                <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleToggleConfirm(item.id)}
-                                    className="border-2 border-primary text-primary rounded-full px-5 py-1 text-xs md:text-sm font-bold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer shrink-0 ml-auto md:ml-0"
-                                >
-                                    {isBusy ? '...' : item.confirm ? 'გაუქმება' : 'დადასტურება'}
-                                </button>
+                                <div className="flex items-center ml-auto gap-3">
+                                    <span className="font-bold">ჯგუფი {item.subject_group_id}</span>
+
+                                    <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleToggleConfirm(item.id)}
+                                        className="border-2 border-primary text-primary rounded-full px-5 py-1 text-xs md:text-sm font-bold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer shrink-0 ml-auto md:ml-0"
+                                    >
+                                        {isBusy ? '...' : item.confirm ? 'გაუქმება' : 'დადასტურება'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     );
@@ -310,15 +306,12 @@ function CoordinatorRequests() {
                                             }
                                             className="border-3 border-solid border-[#9c784e] w-full bg-background rounded-full px-6 py-3 flex items-center justify-between gap-4 text-primary font-bold shadow-sm hover:opacity-95 transition cursor-pointer z-10"
                                         >
-                                            <span className="text-base md:text-lg">
+                                            <span className="text-lg md:text-lg">
                                                 სტუდენტი #{student.studentId}
                                             </span>
 
                                             <div className="flex items-center gap-3">
-                                                <span className="text-xs md:text-sm bg-primary/10 px-3 py-0.5 rounded-full">
-                                                    {student.totalCount} საგანი
-                                                </span>
-                                                <span className="text-sm md:text-base font-bold">
+                                                <span className="text-lg md:text-xl font-bold">
                                                     {statusLabel}
                                                 </span>
                                                 <Icon
@@ -331,15 +324,12 @@ function CoordinatorRequests() {
 
                                     {/* Expanded Student Slots */}
                                     {isExpanded && (
-                                        <div className="border-2 border-t-0 border-background rounded-b-3xl mx-2 px-4 pt-7 pb-5 md:px-6 -mt-3 flex flex-col gap-6">
+                                        <div className="border-2 border-t-0 border-background rounded-b-3xl mx-2 px-4 pt-7 pb-5 md:px-6 -mt-3 flex flex-col gap-3">
                                             {/* Professional Subjects Section */}
                                             {student.professionalSlots.length > 0 && (
                                                 <section className="flex flex-col gap-3">
                                                     <div className="flex items-center gap-2 px-1">
-                                                        <span className="w-2.5 h-2.5 rounded-full bg-background" />
-                                                        <h3 className="text-background font-bold text-base md:text-lg">
-                                                            პროფესიული საგნები
-                                                        </h3>
+                                                        <span />
                                                     </div>
 
                                                     <div className="flex flex-col gap-3">
@@ -359,10 +349,7 @@ function CoordinatorRequests() {
                                             {student.freeSlots.length > 0 && (
                                                 <section className="flex flex-col gap-3">
                                                     <div className="flex items-center gap-2 px-1">
-                                                        <span className="w-2.5 h-2.5 rounded-full bg-background" />
-                                                        <h3 className="text-background font-bold text-base md:text-lg">
-                                                            თავისუფალი კრედიტები
-                                                        </h3>
+                                                        <span />
                                                     </div>
 
                                                     <div className="flex flex-col gap-3">
