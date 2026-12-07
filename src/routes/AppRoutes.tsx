@@ -7,6 +7,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import Layout from '@/components/Layout.tsx';
 import ProtectedRoute from '@/components/ProtectedRoute.tsx';
 import { choosePlatformLoader } from './routeLoaders';
+import CourseSubjects from '@/pages/CourseSubjects';
 
 export const router = createBrowserRouter([
     {
@@ -47,6 +48,10 @@ export const router = createBrowserRouter([
                         <CoordinatorRequests />
                     </ProtectedRoute>
                 ),
+            },
+            {
+                path: '/subjects',
+                element: <CourseSubjects />,
             },
             {
                 path: '/courses',
