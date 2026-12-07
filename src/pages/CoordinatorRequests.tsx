@@ -9,17 +9,47 @@ import type { StudentPriority } from '@/models/api';
 
 type TabType = 'confirmed' | 'unconfirmed';
 
+// Optional nested fields in case the API returns joined subject/group details
+type EnrichedStudentPriority = StudentPriority & {
+    subject_name?: string;
+    subject_code?: string;
+    lecturer_name?: string;
+    day_of_week?: string;
+    start_time?: string;
+    end_time?: string;
+    subject?: {
+        name?: string;
+        code?: string;
+    };
+    subject_group?: {
+        lecturer_name?: string;
+        day_of_week?: string;
+        start_time?: string;
+        end_time?: string;
+        subject?: {
+            name?: string;
+            code?: string;
+        };
+    };
+};
+
+interface SlotGroup {
+    key: string;
+    slotId: number;
+    subjectType: StudentPriority['subject_type'];
+    items: EnrichedStudentPriority[];
+}
+
 interface StudentGroup {
     studentId: number;
-    slots: {
-        slotId: number;
-        subjectType: StudentPriority['subject_type'];
-        items: StudentPriority[];
-    }[];
+    studentName?: string;
+    professionalSlots: SlotGroup[];
+    freeSlots: SlotGroup[];
+    totalCount: number;
 }
 
 function CoordinatorRequests() {
-    const [priorities, setPriorities] = useState<StudentPriority[]>([]);
+    const [priorities, setPriorities] = useState<EnrichedStudentPriority[]>([]);
     const [activeTab, setActiveTab] = useState<TabType>('unconfirmed');
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -32,7 +62,7 @@ function CoordinatorRequests() {
         setError(null);
         try {
             const data = await getCoordinatorStudentPriorities();
-            setPriorities(data);
+            setPriorities(data as EnrichedStudentPriority[]);
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -55,7 +85,7 @@ function CoordinatorRequests() {
         try {
             await toggleConfirmSubject(priorityId);
             const updated = await getCoordinatorStudentPriorities();
-            setPriorities(updated);
+            setPriorities(updated as EnrichedStudentPriority[]);
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -76,7 +106,7 @@ function CoordinatorRequests() {
         const wantConfirmed = activeTab === 'confirmed';
         const filtered = priorities.filter((p) => p.confirm === wantConfirmed);
 
-        const byStudent = new Map<number, StudentPriority[]>();
+        const byStudent = new Map<number, EnrichedStudentPriority[]>();
         for (const item of filtered) {
             const list = byStudent.get(item.student_id) ?? [];
             list.push(item);
@@ -84,23 +114,42 @@ function CoordinatorRequests() {
         }
 
         const result: StudentGroup[] = [];
+
         for (const [studentId, items] of byStudent.entries()) {
-            const bySlot = new Map<number, StudentPriority[]>();
+            // Group by BOTH subject_type and slot_id so free slot #1 and professional slot #1 never collide
+            const byCompositeSlot = new Map<string, SlotGroup>();
+
             for (const item of items) {
-                const slotList = bySlot.get(item.slot_id) ?? [];
-                slotList.push(item);
-                bySlot.set(item.slot_id, slotList);
+                const compositeKey = `${item.subject_type}-${item.slot_id}`;
+                const existing = byCompositeSlot.get(compositeKey);
+                if (existing) {
+                    existing.items.push(item);
+                } else {
+                    byCompositeSlot.set(compositeKey, {
+                        key: compositeKey,
+                        slotId: item.slot_id,
+                        subjectType: item.subject_type,
+                        items: [item],
+                    });
+                }
             }
 
-            const slots = Array.from(bySlot.entries())
-                .sort(([a], [b]) => a - b)
-                .map(([slotId, slotItems]) => ({
-                    slotId,
-                    subjectType: slotItems[0].subject_type,
-                    items: [...slotItems].sort((a, b) => a.priority - b.priority),
+            const allSlots = Array.from(byCompositeSlot.values())
+                .sort((a, b) => a.slotId - b.slotId)
+                .map((slot) => ({
+                    ...slot,
+                    items: [...slot.items].sort((a, b) => a.priority - b.priority),
                 }));
 
-            result.push({ studentId, slots });
+            const professionalSlots = allSlots.filter((s) => s.subjectType !== 'free');
+            const freeSlots = allSlots.filter((s) => s.subjectType === 'free');
+
+            result.push({
+                studentId,
+                professionalSlots,
+                freeSlots,
+                totalCount: items.length,
+            });
         }
 
         return result.sort((a, b) => a.studentId - b.studentId);
@@ -108,8 +157,74 @@ function CoordinatorRequests() {
 
     const statusLabel = activeTab === 'confirmed' ? 'დადასტურებული' : 'დაუდასტურებელი';
 
+    const renderSlotBlock = (slot: SlotGroup, slotIdx: number, labelPrefix: string) => (
+        <div key={slot.key} className="mb-1">
+            <div className="flex items-center justify-between px-1">
+                <h4 className="text-background font-bold text-2xl mb-3">
+                    {slotIdx + 1}. {labelPrefix}
+                </h4>
+            </div>
+
+            <div className="flex flex-col gap-2">
+                {slot.items.map((item) => {
+                    const isBusy = togglingId === item.id;
+                    const subjectTitle =
+                        item.subject_name ||
+                        item.subject?.name ||
+                        item.subject_group?.subject?.name;
+                    const lecturer = item.lecturer_name || item.subject_group?.lecturer_name;
+                    const day = item.day_of_week || item.subject_group?.day_of_week;
+                    const timeRange =
+                        item.start_time && item.end_time
+                            ? `${item.start_time} - ${item.end_time}`
+                            : item.subject_group?.start_time && item.subject_group?.end_time
+                              ? `${item.subject_group.start_time} - ${item.subject_group.end_time}`
+                              : null;
+
+                    return (
+                        <div className="rounded-full shadow-[4px_4px_0px_0px_#751f20]">
+                            <div
+                                key={item.id}
+                                className="border-3 border-solid border-[#9c784e] bg-background rounded-2xl md:rounded-full px-4 md:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-primary shadow-sm"
+                            >
+                                {/* Left: Priority Badge + Subject / Group */}
+                                <div className=" flex flex-wrap items-center gap-2.5 min-w-0">
+                                    <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2.5 text-sm">
+                                        <h4 className="font-bold">პრიტოგრაფია</h4>
+
+                                        {(lecturer || day || timeRange) && (
+                                            <span className="text-xs text-primary/80 font-medium">
+                                                {[lecturer, day, timeRange]
+                                                    .filter(Boolean)
+                                                    .join(' • ')}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Right: Action Button */}
+                                <div className="flex items-center ml-auto gap-3">
+                                    <span className="font-bold">ჯგუფი {item.subject_group_id}</span>
+
+                                    <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleToggleConfirm(item.id)}
+                                        className="border-2 border-primary text-primary rounded-full px-5 py-1 text-xs md:text-sm font-bold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer shrink-0 ml-auto md:ml-0"
+                                    >
+                                        {isBusy ? '...' : item.confirm ? 'გაუქმება' : 'დადასტურება'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+
     return (
-        <main className="min-h-screen bg-background py-10 px-4 md:px-8">
+        <main className=" min-h-screen bg-background py-10 px-4 md:px-8">
             <div className="w-full max-w-[900px] mx-auto flex flex-col items-center gap-8">
                 {/* Two Pill Tabs: დადასტურებული / დაუდასტურებელი */}
                 <div className="flex flex-wrap items-center justify-center gap-6">
@@ -151,7 +266,7 @@ function CoordinatorRequests() {
                 )}
 
                 {/* Main Primary Container */}
-                <div className="w-full bg-primary rounded-3xl p-5 md:p-8 shadow-xl flex flex-col gap-4">
+                <div className="w-full bg-primary border-4 border-red-900 rounded-3xl p-5 md:p-8 shadow-xl flex flex-col gap-4">
                     {isLoading ? (
                         <div className="flex flex-col items-center justify-center py-14 gap-3 text-background">
                             <Icon icon="mdi:loading" className="size-10 animate-spin" />
@@ -180,89 +295,74 @@ function CoordinatorRequests() {
                             const isExpanded = openStudentId === student.studentId;
 
                             return (
-                                <div key={student.studentId} className="flex flex-col">
+                                <div key={student.studentId} className="flex flex-col ">
                                     {/* Student Accordion Header Pill */}
-                                    <button
-                                        type="button"
-                                        aria-expanded={isExpanded}
-                                        onClick={() => toggleStudentAccordion(student.studentId)}
-                                        className="w-full bg-background rounded-full px-6 py-3 flex items-center justify-between gap-4 text-primary font-bold shadow-sm hover:opacity-95 transition cursor-pointer z-10"
-                                    >
-                                        <span className="text-base md:text-lg">
-                                            სტუდენტი #{student.studentId}
-                                        </span>
-
-                                        <div className="flex items-center gap-3">
-                                            <span className="text-sm md:text-base font-bold">
-                                                {statusLabel}
+                                    <div className=" rounded-full shadow-[4px_4px_0px_0px_#751f20]">
+                                        <button
+                                            type="button"
+                                            aria-expanded={isExpanded}
+                                            onClick={() =>
+                                                toggleStudentAccordion(student.studentId)
+                                            }
+                                            className="border-3 border-solid border-[#9c784e] w-full bg-background rounded-full px-6 py-3 flex items-center justify-between gap-4 text-primary font-bold shadow-sm hover:opacity-95 transition cursor-pointer z-10"
+                                        >
+                                            <span className="text-lg md:text-lg">
+                                                სტუდენტი #{student.studentId}
                                             </span>
-                                            <Icon
-                                                icon={isExpanded ? 'mdi:play' : 'mdi:menu-down'}
-                                                className="size-6 text-primary transition-transform"
-                                            />
-                                        </div>
-                                    </button>
+
+                                            <div className="flex items-center gap-3">
+                                                <span className="text-lg md:text-xl font-bold">
+                                                    {statusLabel}
+                                                </span>
+                                                <Icon
+                                                    icon={isExpanded ? 'mdi:play' : 'mdi:menu-down'}
+                                                    className="size-6 text-primary transition-transform"
+                                                />
+                                            </div>
+                                        </button>
+                                    </div>
 
                                     {/* Expanded Student Slots */}
                                     {isExpanded && (
-                                        <div className="border-2 border-t-0 border-background rounded-b-3xl mx-2 px-4 pt-7 pb-5 md:px-6 -mt-3 flex flex-col gap-5">
-                                            {student.slots.map((slot, slotIdx) => {
-                                                const slotTypeLabel =
-                                                    slot.subjectType === 'free'
-                                                        ? 'თავისუფალი საგანი'
-                                                        : 'პროფესიული საგანი';
-
-                                                return (
-                                                    <div
-                                                        key={slot.slotId}
-                                                        className="flex flex-col gap-2.5"
-                                                    >
-                                                        <h3 className="text-background font-bold text-base md:text-lg px-2">
-                                                            {slotIdx + 1}. {slotTypeLabel}
-                                                        </h3>
-
-                                                        <div className="flex flex-col gap-2.5">
-                                                            {slot.items.map((item) => {
-                                                                const isBusy =
-                                                                    togglingId === item.id;
-                                                                return (
-                                                                    <div
-                                                                        key={item.id}
-                                                                        className="bg-background rounded-full px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-primary shadow-sm"
-                                                                    >
-                                                                        <span className="font-semibold text-sm md:text-base min-w-[140px]">
-                                                                            პრიორიტეტი #
-                                                                            {item.priority}
-                                                                        </span>
-
-                                                                        <span className="text-sm font-medium">
-                                                                            ჯგუფი #
-                                                                            {item.subject_group_id}
-                                                                        </span>
-
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={isBusy}
-                                                                            onClick={() =>
-                                                                                handleToggleConfirm(
-                                                                                    item.id
-                                                                                )
-                                                                            }
-                                                                            className="border-2 border-primary text-primary rounded-full px-5 py-1 text-xs md:text-sm font-bold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer"
-                                                                        >
-                                                                            {isBusy
-                                                                                ? '...'
-                                                                                : item.confirm
-                                                                                  ? 'გაუქმება'
-                                                                                  : 'დადასტურება'}
-                                                                        </button>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
+                                        <div className="border-2 border-t-0 border-background rounded-b-3xl mx-2 px-4 pt-7 pb-5 md:px-6 -mt-3 flex flex-col gap-3">
+                                            {/* Professional Subjects Section */}
+                                            {student.professionalSlots.length > 0 && (
+                                                <section className="flex flex-col gap-3">
+                                                    <div className="flex items-center gap-2 px-1">
+                                                        <span />
                                                     </div>
-                                                );
-                                            })}
+
+                                                    <div className="flex flex-col gap-3">
+                                                        {student.professionalSlots.map(
+                                                            (slot, idx) =>
+                                                                renderSlotBlock(
+                                                                    slot,
+                                                                    idx,
+                                                                    'პროფესიული არჩევანი'
+                                                                )
+                                                        )}
+                                                    </div>
+                                                </section>
+                                            )}
+
+                                            {/* Free Credit Subjects Section */}
+                                            {student.freeSlots.length > 0 && (
+                                                <section className="flex flex-col gap-3">
+                                                    <div className="flex items-center gap-2 px-1">
+                                                        <span />
+                                                    </div>
+
+                                                    <div className="flex flex-col gap-3">
+                                                        {student.freeSlots.map((slot, idx) =>
+                                                            renderSlotBlock(
+                                                                slot,
+                                                                idx,
+                                                                'თავისუფალი არჩევანი'
+                                                            )
+                                                        )}
+                                                    </div>
+                                                </section>
+                                            )}
                                         </div>
                                     )}
                                 </div>
