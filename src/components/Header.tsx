@@ -149,9 +149,9 @@ function Header() {
                         {isCoordinator && (
                             <div className="flex items-center gap-6 lg:gap-10">
                                 <Link
-                                    to="/"
+                                    to="/subjects"
                                     className={`text-background text-base lg:text-lg cursor-pointer ${
-                                        location.pathname === '/'
+                                        location.pathname === '/subjects'
                                             ? 'underline underline-offset-8 font-bold'
                                             : 'hover:underline font-medium'
                                     }`}
@@ -161,7 +161,7 @@ function Header() {
                                 <Link
                                     to="/coordinator/requests"
                                     className={`text-background text-base lg:text-lg cursor-pointer ${
-                                        location.pathname === '/requests'
+                                        location.pathname === '/coordinator/requests'
                                             ? 'underline underline-offset-8 font-bold'
                                             : 'hover:underline font-medium'
                                     }`}
