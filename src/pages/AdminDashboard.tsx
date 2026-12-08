@@ -1,8 +1,12 @@
 import AdminUserDropdown from '@/components/AdminUserDropdown';
+import UserForm from '@/components/UserForm';
 import { mockAdminUsers } from '@/services/mockAdminUsers';
 import { mockFaculties } from '@/services/mockFaculties';
+import { useState } from 'react';
 
 function AdminDashboard() {
+    const [modalVisiblity, setModalVisibility] = useState<boolean>(false);
+
     return (
         <main className="flex min-h-screen flex-col gap-2 bg-background px-6 py-8">
             <AdminUserDropdown
@@ -10,6 +14,7 @@ function AdminDashboard() {
                 title="პროგრამის ხელმძღვანელები"
                 users={mockAdminUsers}
                 faculties={mockFaculties}
+                onAdd={() => setModalVisibility(true)}
             />
             <AdminUserDropdown
                 role="coordinator"
@@ -28,6 +33,15 @@ function AdminDashboard() {
                 title="ადმინები"
                 users={mockAdminUsers}
                 faculties={mockFaculties}
+            />
+            <UserForm
+                isOpen={modalVisiblity}
+                onClose={() => {
+                    setModalVisibility(false);
+                }}
+                onSubmit={() => {
+                    console.log('Works!');
+                }}
             />
         </main>
     );
