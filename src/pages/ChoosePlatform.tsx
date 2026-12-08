@@ -45,6 +45,7 @@ function ChoosePlatform() {
     const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<ChoosableSubjectResponse[]>([]);
     const [allowance, setAllowance] = useState<StudentSubjectAllowance | null>(null);
+    const [selectedLecturer, setSelectedLecturer] = useState<SubjectGroup['Lecturer']>();
 
     const [addingSlotId, setAddingSlotId] = useState<number | null>(null);
     const [activeSubject, setActiveSubject] = useState<ChoosableSubjectResponse | null>(null);
@@ -92,12 +93,25 @@ function ChoosePlatform() {
 
     // TODO: Update this to also include the information about the professor.
     const groupLookup = useMemo(() => {
-        const map = new Map<number, { subject: Subject; group: SubjectGroup }>();
+        const map = new Map<
+            number,
+            {
+                subject: Subject;
+                group: SubjectGroup;
+                lecturer: SubjectGroup['Lecturer'];
+            }
+        >();
+
         for (const item of choosableSubjects) {
             for (const group of item.subjectGroups) {
-                map.set(group.ID, { subject: item.subjectData, group });
+                map.set(group.ID, {
+                    subject: item.subjectData,
+                    group,
+                    lecturer: group.Lecturer,
+                });
             }
         }
+
         return map;
     }, [choosableSubjects]);
 
@@ -343,7 +357,7 @@ function ChoosePlatform() {
                                 return (
                                     <div
                                         key={group.ID}
-                                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-6 py-4 shadow-sm"
+                                        className="flex flex-col text-center sm:flex-row sm:items-center justify-between gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-6 py-4 shadow-sm"
                                     >
                                         <div className="flex flex-col gap-0.5">
                                             <span className="font-bold text-lg text-[#3a2010]">
@@ -354,9 +368,14 @@ function ChoosePlatform() {
                                             </span>
                                         </div>
 
-                                        <span className="font-bold text-base text-[#3a2010]">
+                                        <button
+                                            type="button"
+                                            disabled={!group.Lecturer}
+                                            onClick={() => setSelectedLecturer(group.Lecturer)}
+                                            className="font-bold text-base text-[#3a2010] enabled:underline enabled:cursor-pointer disabled:cursor-default text-center"
+                                        >
                                             {lecturerName}
-                                        </span>
+                                        </button>
 
                                         <button
                                             type="button"
@@ -379,6 +398,33 @@ function ChoosePlatform() {
                             </p>
                         )}
                     </div>
+                }
+            />
+            {/* 4. Lecturer Modal */}
+            <MainModal
+                title={
+                    selectedLecturer
+                        ? `${selectedLecturer.FirstName} ${selectedLecturer.LastName}`
+                        : 'ლექტორის ინფორმაცია'
+                }
+                isOpen={!!selectedLecturer}
+                onClose={() => setSelectedLecturer(undefined)}
+                child={
+                    selectedLecturer && (
+                        <div className="flex flex-col items-center gap-4 text-center">
+                            {selectedLecturer.PhotoUrl && (
+                                <img
+                                    src={selectedLecturer.PhotoUrl}
+                                    alt={`${selectedLecturer.FirstName} ${selectedLecturer.LastName}`}
+                                    className="size-28 rounded-full object-cover"
+                                />
+                            )}
+
+                            <p className="text-gray-700">
+                                {selectedLecturer.Description || 'აღწერა მითითებული არ არის.'}
+                            </p>
+                        </div>
+                    )
                 }
             />
         </main>
