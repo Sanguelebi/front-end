@@ -32,13 +32,13 @@ function MainModal({ title, child, children, isOpen = true, onClose }: MainModal
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-            <div className="relative w-full max-w-[850px] bg-primary rounded-[45px] p-4 md:p-6 shadow-2xl transition-all">
+            <div className="relative w-full max-w-[700px] bg-primary rounded-[45px] p-4 md:p-6 shadow-2xl transition-all">
                 <div className="relative overflow-hidden rounded-[35px] bg-background px-6 pt-10 pb-8 md:px-12 md:pt-14 md:pb-12 shadow-inner">
                     {onClose && (
                         <button
                             onClick={onClose}
                             aria-label="დახურვა"
-                            className="absolute top-0 right-0 flex h-14 w-14 md:h-16 md:w-16 items-center justify-center bg-primary text-white font-bold text-2xl md:text-3xl rounded-bl-3xl transition-opacity hover:opacity-90 active:scale-95 cursor-pointer"
+                            className="absolute top-0 right-0 flex h-14 w-14 md:h-16 md:w-16 items-center justify-center bg-primary text-white font-bold text-2xl md:text-3xl rounded-bl-3xl cursor-pointer"
                         >
                             <Icon icon="mdi:close" className="size-7 md:size-8" />
                         </button>
