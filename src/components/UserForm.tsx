@@ -205,6 +205,8 @@ function UserForm({ id, isOpen, onClose, onSubmit, onDelete, initialValues }: Us
                         <select {...register('role')} className={fieldClass}>
                             <option value="student">სტუდენტი</option>
                             <option value="admin">ადმინისტრატორი</option>
+                            <option value="manager">პროგრამის ხელმძღვანელი</option>
+                            <option value="coordinator">პროგრამის კოორდინატორი</option>
                         </select>
                         {errors.role && (
                             <span className="text-xs text-red-700">{errors.role.message}</span>
