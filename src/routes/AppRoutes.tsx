@@ -7,6 +7,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import Layout from '@/components/Layout.tsx';
 import ProtectedRoute from '@/components/ProtectedRoute.tsx';
 import { choosePlatformLoader } from './routeLoaders';
+import AdminDashboard from '@/pages/AdminDashboard';
 import CourseSubjects from '@/pages/CourseSubjects';
 
 export const router = createBrowserRouter([
@@ -66,6 +67,14 @@ export const router = createBrowserRouter([
                 element: (
                     <ProtectedRoute allowedRoles={['manager']}>
                         <Dashboard />
+                    </ProtectedRoute>
+                ),
+            },
+            {
+                path: '/admin/dashboard',
+                element: (
+                    <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminDashboard />
                     </ProtectedRoute>
                 ),
             },
