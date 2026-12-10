@@ -9,7 +9,7 @@ import type { StudentPriority } from '@/models/api';
 
 type TabType = 'confirmed' | 'unconfirmed';
 
-// Optional nested fields in case the API returns joined subject/group details
+// Optional nested/capacity fields in case the API returns joined subject/group details
 type EnrichedStudentPriority = StudentPriority & {
     subject_name?: string;
     subject_code?: string;
@@ -17,6 +17,9 @@ type EnrichedStudentPriority = StudentPriority & {
     day_of_week?: string;
     start_time?: string;
     end_time?: string;
+    enrolled_count?: number;
+    capacity?: number;
+    max_students?: number;
     subject?: {
         name?: string;
         code?: string;
@@ -26,6 +29,10 @@ type EnrichedStudentPriority = StudentPriority & {
         day_of_week?: string;
         start_time?: string;
         end_time?: string;
+        enrolled_count?: number;
+        current_count?: number;
+        capacity?: number;
+        max_students?: number;
         subject?: {
             name?: string;
             code?: string;
@@ -45,12 +52,14 @@ interface StudentGroup {
     studentName?: string;
     professionalSlots: SlotGroup[];
     freeSlots: SlotGroup[];
+    allSlotsConfirmed: boolean;
     totalCount: number;
 }
 
 function CoordinatorRequests() {
     const [priorities, setPriorities] = useState<EnrichedStudentPriority[]>([]);
     const [activeTab, setActiveTab] = useState<TabType>('unconfirmed');
+    const [sessionToggledIds, setSessionToggledIds] = useState<Set<number>>(() => new Set());
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
@@ -63,6 +72,7 @@ function CoordinatorRequests() {
         try {
             const data = await getCoordinatorStudentPriorities();
             setPriorities(data as EnrichedStudentPriority[]);
+            setSessionToggledIds(new Set());
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -79,6 +89,13 @@ function CoordinatorRequests() {
         loadPriorities();
     }, [loadPriorities]);
 
+    const handleTabChange = (nextTab: TabType) => {
+        if (nextTab === activeTab) return;
+        setActiveTab(nextTab);
+        setSessionToggledIds(new Set());
+        setOpenStudentId(null);
+    };
+
     const handleToggleConfirm = async (priorityId: number) => {
         setTogglingId(priorityId);
         setActionError(null);
@@ -86,6 +103,11 @@ function CoordinatorRequests() {
             await toggleConfirmSubject(priorityId);
             const updated = await getCoordinatorStudentPriorities();
             setPriorities(updated as EnrichedStudentPriority[]);
+            setSessionToggledIds((prev) => {
+                const next = new Set(prev);
+                next.add(priorityId);
+                return next;
+            });
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -104,7 +126,11 @@ function CoordinatorRequests() {
 
     const studentGroups: StudentGroup[] = useMemo(() => {
         const wantConfirmed = activeTab === 'confirmed';
-        const filtered = priorities.filter((p) => p.confirm === wantConfirmed);
+
+        // Keep items matching the current tab OR toggled in this session so they don't jump away mid-flow
+        const filtered = priorities.filter(
+            (p) => p.confirm === wantConfirmed || sessionToggledIds.has(p.id)
+        );
 
         const byStudent = new Map<number, EnrichedStudentPriority[]>();
         for (const item of filtered) {
@@ -116,7 +142,6 @@ function CoordinatorRequests() {
         const result: StudentGroup[] = [];
 
         for (const [studentId, items] of byStudent.entries()) {
-            // Group by BOTH subject_type and slot_id so free slot #1 and professional slot #1 never collide
             const byCompositeSlot = new Map<string, SlotGroup>();
 
             for (const item of items) {
@@ -144,76 +169,115 @@ function CoordinatorRequests() {
             const professionalSlots = allSlots.filter((s) => s.subjectType !== 'free');
             const freeSlots = allSlots.filter((s) => s.subjectType === 'free');
 
+            // Every slot has a confirmed subject once at least one item in that slot is confirmed
+            const allSlotsConfirmed =
+                allSlots.length > 0 &&
+                allSlots.every((slot) => slot.items.some((item) => item.confirm));
+
             result.push({
                 studentId,
                 professionalSlots,
                 freeSlots,
+                allSlotsConfirmed,
                 totalCount: items.length,
             });
         }
 
         return result.sort((a, b) => a.studentId - b.studentId);
-    }, [priorities, activeTab]);
+    }, [priorities, activeTab, sessionToggledIds]);
 
-    const statusLabel = activeTab === 'confirmed' ? 'დადასტურებული' : 'დაუდასტურებელი';
+    const getCapacityText = (item: EnrichedStudentPriority): string | null => {
+        const current =
+            item.enrolled_count ??
+            item.subject_group?.enrolled_count ??
+            item.subject_group?.current_count;
+        const max =
+            item.capacity ??
+            item.max_students ??
+            item.subject_group?.capacity ??
+            item.subject_group?.max_students;
+
+        if (typeof current === 'number' && typeof max === 'number') {
+            return `${current}/${max}`;
+        }
+        return null;
+    };
 
     const renderSlotBlock = (slot: SlotGroup, slotIdx: number, labelPrefix: string) => (
         <div key={slot.key} className="mb-1">
             <div className="flex items-center justify-between px-1">
-                <h4 className="text-background font-bold text-2xl mb-3">
+                <h4 className="text-background font-bold text-xl md:text-2xl mb-3">
                     {slotIdx + 1}. {labelPrefix}
                 </h4>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
                 {slot.items.map((item) => {
                     const isBusy = togglingId === item.id;
+                    const isConfirmed = Boolean(item.confirm);
                     const subjectTitle =
                         item.subject_name ||
                         item.subject?.name ||
-                        item.subject_group?.subject?.name;
-                    const lecturer = item.lecturer_name || item.subject_group?.lecturer_name;
-                    const day = item.day_of_week || item.subject_group?.day_of_week;
-                    const timeRange =
-                        item.start_time && item.end_time
-                            ? `${item.start_time} - ${item.end_time}`
-                            : item.subject_group?.start_time && item.subject_group?.end_time
-                              ? `${item.subject_group.start_time} - ${item.subject_group.end_time}`
-                              : null;
+                        item.subject_group?.subject?.name ||
+                        'კრიპტოგრაფია';
+                    const capacityText = getCapacityText(item);
 
                     return (
-                        <div className="rounded-full shadow-[4px_4px_0px_0px_#751f20]">
-                            <div
-                                key={item.id}
-                                className="border-3 border-solid border-[#9c784e] bg-background rounded-2xl md:rounded-full px-4 md:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-primary shadow-sm"
-                            >
-                                {/* Left: Priority Badge + Subject / Group */}
-                                <div className=" flex flex-wrap items-center gap-2.5 min-w-0">
-                                    <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2.5 text-sm">
-                                        <h4 className="font-bold">პრიტოგრაფია</h4>
-
-                                        {(lecturer || day || timeRange) && (
-                                            <span className="text-xs text-primary/80 font-medium">
-                                                {[lecturer, day, timeRange]
-                                                    .filter(Boolean)
-                                                    .join(' • ')}
-                                            </span>
-                                        )}
-                                    </div>
+                        <div
+                            key={item.id}
+                            className="rounded-full shadow-[4px_4px_0px_0px_#751f20]"
+                        >
+                            <div className="border-2 border-solid border-[#9c784e] bg-background rounded-full px-5 md:px-6 py-2.5 flex items-center justify-between gap-4 text-primary shadow-sm">
+                                {/* Left: Subject Name */}
+                                <div className="min-w-0">
+                                    <h4 className="font-semibold text-base md:text-lg truncate">
+                                        {subjectTitle}
+                                    </h4>
                                 </div>
 
-                                {/* Right: Action Button */}
-                                <div className="flex items-center ml-auto gap-3">
-                                    <span className="font-bold">ჯგუფი {item.subject_group_id}</span>
+                                {/* Right: Group, Optional Capacity, Checkmark Box or Confirm Pill */}
+                                <div className="flex items-center gap-4 md:gap-6 shrink-0">
+                                    <span className="font-medium text-base md:text-lg">
+                                        ჯგუფი {item.subject_group_id}
+                                    </span>
 
-                                    <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={() => handleToggleConfirm(item.id)}
-                                        className="border-2 border-primary text-primary rounded-full px-5 py-1 text-xs md:text-sm font-bold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer shrink-0 ml-auto md:ml-0"
-                                    >
-                                        {isBusy ? '...' : item.confirm ? 'გაუქმება' : 'დადასტურება'}
-                                    </button>
+                                    {capacityText && (
+                                        <span className="font-medium text-base md:text-lg tabular-nums">
+                                            {capacityText}
+                                        </span>
+                                    )}
+
+                                    {isConfirmed ? (
+                                        <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            aria-label="დადასტურებულია (გაუქმება)"
+                                            title="გაუქმება"
+                                            onClick={() => handleToggleConfirm(item.id)}
+                                            className="w-12 h-8 md:w-14 md:h-9 rounded-md border-2 border-primary flex items-center justify-center text-primary hover:bg-primary/10 disabled:opacity-50 transition cursor-pointer"
+                                        >
+                                            {isBusy ? (
+                                                <Icon
+                                                    icon="mdi:loading"
+                                                    className="size-4 animate-spin"
+                                                />
+                                            ) : (
+                                                <Icon
+                                                    icon="mdi:check"
+                                                    className="size-5 stroke-[2.5]"
+                                                />
+                                            )}
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => handleToggleConfirm(item.id)}
+                                            className="border-2 border-primary text-primary rounded-full px-5 md:px-6 py-1 text-sm md:text-base font-semibold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer"
+                                        >
+                                            {isBusy ? '...' : 'დადასტურება'}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -224,13 +288,13 @@ function CoordinatorRequests() {
     );
 
     return (
-        <main className=" min-h-screen bg-background py-10 px-4 md:px-8">
+        <main className="min-h-screen bg-background py-10 px-4 md:px-8">
             <div className="w-full max-w-[900px] mx-auto flex flex-col items-center gap-8">
                 {/* Two Pill Tabs: დადასტურებული / დაუდასტურებელი */}
                 <div className="flex flex-wrap items-center justify-center gap-6">
                     <button
                         type="button"
-                        onClick={() => setActiveTab('confirmed')}
+                        onClick={() => handleTabChange('confirmed')}
                         className={`px-8 py-2.5 rounded-full font-bold text-base transition cursor-pointer ${
                             activeTab === 'confirmed'
                                 ? 'bg-primary text-background shadow-md'
@@ -241,7 +305,7 @@ function CoordinatorRequests() {
                     </button>
                     <button
                         type="button"
-                        onClick={() => setActiveTab('unconfirmed')}
+                        onClick={() => handleTabChange('unconfirmed')}
                         className={`px-8 py-2.5 rounded-full font-bold text-base transition cursor-pointer ${
                             activeTab === 'unconfirmed'
                                 ? 'bg-primary text-background shadow-md'
@@ -293,11 +357,13 @@ function CoordinatorRequests() {
                     ) : (
                         studentGroups.map((student) => {
                             const isExpanded = openStudentId === student.studentId;
+                            const showConfirmedBadge =
+                                activeTab === 'confirmed' || student.allSlotsConfirmed;
 
                             return (
-                                <div key={student.studentId} className="flex flex-col ">
+                                <div key={student.studentId} className="flex flex-col">
                                     {/* Student Accordion Header Pill */}
-                                    <div className=" rounded-full shadow-[4px_4px_0px_0px_#751f20]">
+                                    <div className="rounded-full shadow-[4px_4px_0px_0px_#751f20]">
                                         <button
                                             type="button"
                                             aria-expanded={isExpanded}
@@ -311,8 +377,10 @@ function CoordinatorRequests() {
                                             </span>
 
                                             <div className="flex items-center gap-3">
-                                                <span className="text-lg md:text-xl font-bold">
-                                                    {statusLabel}
+                                                <span className="text-lg md:text-xl font-bold text-primary">
+                                                    {showConfirmedBadge
+                                                        ? 'დადასტურებული'
+                                                        : 'დაუდასტურებელი'}
                                                 </span>
                                                 <Icon
                                                     icon={isExpanded ? 'mdi:play' : 'mdi:menu-down'}
@@ -325,39 +393,29 @@ function CoordinatorRequests() {
                                     {/* Expanded Student Slots */}
                                     {isExpanded && (
                                         <div className="border-2 border-t-0 border-background rounded-b-3xl mx-2 px-4 pt-7 pb-5 md:px-6 -mt-3 flex flex-col gap-3">
-                                            {/* Professional Subjects Section */}
                                             {student.professionalSlots.length > 0 && (
                                                 <section className="flex flex-col gap-3">
-                                                    <div className="flex items-center gap-2 px-1">
-                                                        <span />
-                                                    </div>
-
                                                     <div className="flex flex-col gap-3">
                                                         {student.professionalSlots.map(
                                                             (slot, idx) =>
                                                                 renderSlotBlock(
                                                                     slot,
                                                                     idx,
-                                                                    'პროფესიული არჩევანი'
+                                                                    'პროფესიული საგანი'
                                                                 )
                                                         )}
                                                     </div>
                                                 </section>
                                             )}
 
-                                            {/* Free Credit Subjects Section */}
                                             {student.freeSlots.length > 0 && (
                                                 <section className="flex flex-col gap-3">
-                                                    <div className="flex items-center gap-2 px-1">
-                                                        <span />
-                                                    </div>
-
                                                     <div className="flex flex-col gap-3">
                                                         {student.freeSlots.map((slot, idx) =>
                                                             renderSlotBlock(
                                                                 slot,
                                                                 idx,
-                                                                'თავისუფალი არჩევანი'
+                                                                'თავისუფალი საგანი'
                                                             )
                                                         )}
                                                     </div>
