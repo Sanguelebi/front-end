@@ -12,7 +12,7 @@
         "preview": "vite preview"
     },
     "dependencies": {
-        "@hookform/resolvers": "^7.0.12",
+        "@hookform/resolvers": "^7.0.13",
         "@iconify/react": "^6.0.3",
         "@reduxjs/toolkit": "^2.13.0",
         "@tailwindcss/vite": "^4.3.3",
