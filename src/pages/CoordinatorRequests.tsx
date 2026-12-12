@@ -56,13 +56,64 @@ interface StudentGroup {
     totalCount: number;
 }
 
+function buildStudentGroupsFromItems(itemsList: EnrichedStudentPriority[]): StudentGroup[] {
+    const byStudent = new Map<number, EnrichedStudentPriority[]>();
+    for (const item of itemsList) {
+        const list = byStudent.get(item.student_id) ?? [];
+        list.push(item);
+        byStudent.set(item.student_id, list);
+    }
+
+    const result: StudentGroup[] = [];
+
+    for (const [studentId, items] of byStudent.entries()) {
+        const byCompositeSlot = new Map<string, SlotGroup>();
+
+        for (const item of items) {
+            const compositeKey = `${item.subject_type}-${item.slot_id}`;
+            const existing = byCompositeSlot.get(compositeKey);
+            if (existing) {
+                existing.items.push(item);
+            } else {
+                byCompositeSlot.set(compositeKey, {
+                    key: compositeKey,
+                    slotId: item.slot_id,
+                    subjectType: item.subject_type,
+                    items: [item],
+                });
+            }
+        }
+
+        const allSlots = Array.from(byCompositeSlot.values())
+            .sort((a, b) => a.slotId - b.slotId)
+            .map((slot) => ({
+                ...slot,
+                items: [...slot.items].sort((a, b) => a.priority - b.priority),
+            }));
+
+        const professionalSlots = allSlots.filter((s) => s.subjectType !== 'free');
+        const freeSlots = allSlots.filter((s) => s.subjectType === 'free');
+
+        const allSlotsConfirmed =
+            allSlots.length > 0 &&
+            allSlots.every((slot) => slot.items.some((item) => Boolean(item.confirm)));
+
+        result.push({
+            studentId,
+            professionalSlots,
+            freeSlots,
+            allSlotsConfirmed,
+            totalCount: items.length,
+        });
+    }
+
+    return result.sort((a, b) => a.studentId - b.studentId);
+}
+
 function CoordinatorRequests() {
     const [priorities, setPriorities] = useState<EnrichedStudentPriority[]>([]);
     const [activeTab, setActiveTab] = useState<TabType>('unconfirmed');
-    // Track students whose readiness state changed in this session so they don't vanish mid-interaction
-    const [sessionMovedStudentIds, setSessionMovedStudentIds] = useState<Set<number>>(
-        () => new Set()
-    );
+    const [sessionToggledIds, setSessionToggledIds] = useState<Set<number>>(() => new Set());
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
@@ -75,7 +126,7 @@ function CoordinatorRequests() {
         try {
             const data = await getCoordinatorStudentPriorities();
             setPriorities(data as EnrichedStudentPriority[]);
-            setSessionMovedStudentIds(new Set());
+            setSessionToggledIds(new Set());
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -95,49 +146,24 @@ function CoordinatorRequests() {
     const handleTabChange = (nextTab: TabType) => {
         if (nextTab === activeTab) return;
         setActiveTab(nextTab);
-        setSessionMovedStudentIds(new Set());
+        setSessionToggledIds(new Set());
         setOpenStudentId(null);
     };
 
-    const isStudentReady = (items: EnrichedStudentPriority[]): boolean => {
-        const byCompositeSlot = new Map<string, EnrichedStudentPriority[]>();
-        for (const item of items) {
-            const key = `${item.subject_type}-${item.slot_id}`;
-            const list = byCompositeSlot.get(key) ?? [];
-            list.push(item);
-            byCompositeSlot.set(key, list);
-        }
-
-        const slots = Array.from(byCompositeSlot.values());
-        if (slots.length === 0) return false;
-
-        // Every slot (across both professional and free sections) must have >= 1 confirmed item
-        return slots.every((slotItems) => slotItems.some((item) => Boolean(item.confirm)));
-    };
-
-    const handleToggleConfirm = async (studentId: number, priorityId: number) => {
+    const handleToggleConfirm = async (priorityId: number) => {
         setTogglingId(priorityId);
         setActionError(null);
-
-        const prevItems = priorities.filter((p) => p.student_id === studentId);
-        const wasReady = isStudentReady(prevItems);
 
         try {
             await toggleConfirmSubject(priorityId);
             const updated = (await getCoordinatorStudentPriorities()) as EnrichedStudentPriority[];
             setPriorities(updated);
 
-            const nextItems = updated.filter((p) => p.student_id === studentId);
-            const isNowReady = isStudentReady(nextItems);
-
-            // Only mark student as moved when crossing the "all sections have >= 1 confirmed" threshold
-            if (wasReady !== isNowReady) {
-                setSessionMovedStudentIds((prev) => {
-                    const next = new Set(prev);
-                    next.add(studentId);
-                    return next;
-                });
-            }
+            setSessionToggledIds((prev) => {
+                const next = new Set(prev);
+                next.add(priorityId);
+                return next;
+            });
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -155,67 +181,19 @@ function CoordinatorRequests() {
     };
 
     const studentGroups: StudentGroup[] = useMemo(() => {
-        const byStudent = new Map<number, EnrichedStudentPriority[]>();
-        for (const item of priorities) {
-            const list = byStudent.get(item.student_id) ?? [];
-            list.push(item);
-            byStudent.set(item.student_id, list);
+        if (activeTab === 'confirmed') {
+            // Keep confirmed items (or items toggled during this session)
+            const filtered = priorities.filter(
+                (p) => Boolean(p.confirm) || sessionToggledIds.has(p.id)
+            );
+            return buildStudentGroupsFromItems(filtered);
         }
 
-        const allGroups: StudentGroup[] = [];
-
-        for (const [studentId, items] of byStudent.entries()) {
-            const byCompositeSlot = new Map<string, SlotGroup>();
-
-            for (const item of items) {
-                const compositeKey = `${item.subject_type}-${item.slot_id}`;
-                const existing = byCompositeSlot.get(compositeKey);
-                if (existing) {
-                    existing.items.push(item);
-                } else {
-                    byCompositeSlot.set(compositeKey, {
-                        key: compositeKey,
-                        slotId: item.slot_id,
-                        subjectType: item.subject_type,
-                        items: [item],
-                    });
-                }
-            }
-
-            const allSlots = Array.from(byCompositeSlot.values())
-                .sort((a, b) => a.slotId - b.slotId)
-                .map((slot) => ({
-                    ...slot,
-                    items: [...slot.items].sort((a, b) => a.priority - b.priority),
-                }));
-
-            const professionalSlots = allSlots.filter((s) => s.subjectType !== 'free');
-            const freeSlots = allSlots.filter((s) => s.subjectType === 'free');
-
-            // Every slot in every section has at least one confirmed subject
-            const allSlotsConfirmed =
-                allSlots.length > 0 &&
-                allSlots.every((slot) => slot.items.some((item) => Boolean(item.confirm)));
-
-            allGroups.push({
-                studentId,
-                professionalSlots,
-                freeSlots,
-                allSlotsConfirmed,
-                totalCount: items.length,
-            });
-        }
-
-        const wantConfirmed = activeTab === 'confirmed';
-
-        return allGroups
-            .filter(
-                (student) =>
-                    student.allSlotsConfirmed === wantConfirmed ||
-                    sessionMovedStudentIds.has(student.studentId)
-            )
-            .sort((a, b) => a.studentId - b.studentId);
-    }, [priorities, activeTab, sessionMovedStudentIds]);
+        // Unconfirmed tab: evaluate each student across ALL their slots (professional + free).
+        // Once every slot has >= 1 confirmed item, the student moves to "confirmed".
+        const allStudents = buildStudentGroupsFromItems(priorities);
+        return allStudents.filter((student) => !student.allSlotsConfirmed);
+    }, [priorities, activeTab, sessionToggledIds]);
 
     const getCapacityText = (item: EnrichedStudentPriority): string | null => {
         const current =
@@ -234,12 +212,7 @@ function CoordinatorRequests() {
         return null;
     };
 
-    const renderSlotBlock = (
-        studentId: number,
-        slot: SlotGroup,
-        slotIdx: number,
-        labelPrefix: string
-    ) => (
+    const renderSlotBlock = (slot: SlotGroup, slotIdx: number, labelPrefix: string) => (
         <div key={slot.key} className="mb-1">
             <div className="flex items-center justify-between px-1">
                 <h4 className="text-background font-bold text-xl md:text-2xl mb-3">
@@ -289,7 +262,7 @@ function CoordinatorRequests() {
                                             disabled={isBusy}
                                             aria-label="დადასტურებულია (გაუქმება)"
                                             title="გაუქმება"
-                                            onClick={() => handleToggleConfirm(studentId, item.id)}
+                                            onClick={() => handleToggleConfirm(item.id)}
                                             className="w-12 h-8 md:w-14 md:h-9 rounded-md border-2 border-primary flex items-center justify-center text-primary hover:bg-primary/10 disabled:opacity-50 transition cursor-pointer"
                                         >
                                             {isBusy ? (
@@ -308,7 +281,7 @@ function CoordinatorRequests() {
                                         <button
                                             type="button"
                                             disabled={isBusy}
-                                            onClick={() => handleToggleConfirm(studentId, item.id)}
+                                            onClick={() => handleToggleConfirm(item.id)}
                                             className="border-2 border-primary text-primary rounded-full px-5 md:px-6 py-1 text-sm md:text-base font-semibold hover:bg-primary hover:text-background disabled:opacity-50 transition cursor-pointer"
                                         >
                                             {isBusy ? '...' : 'დადასტურება'}
@@ -435,7 +408,6 @@ function CoordinatorRequests() {
                                                         {student.professionalSlots.map(
                                                             (slot, idx) =>
                                                                 renderSlotBlock(
-                                                                    student.studentId,
                                                                     slot,
                                                                     idx,
                                                                     'პროფესიული საგანი'
@@ -450,7 +422,6 @@ function CoordinatorRequests() {
                                                     <div className="flex flex-col gap-3">
                                                         {student.freeSlots.map((slot, idx) =>
                                                             renderSlotBlock(
-                                                                student.studentId,
                                                                 slot,
                                                                 idx,
                                                                 'თავისუფალი საგანი'
