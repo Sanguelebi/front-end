@@ -8,6 +8,8 @@ import CourseCard from '@/components/CourseCard';
 import MainModal from '@/components/MainModal';
 import SubjectItem from '@/components/SubjectItem';
 import { getStudentChoosableSubjects } from '@/services/subjectService';
+import { useLoaderData } from 'react-router-dom';
+import RegistrationClosed from '@/components/RegistrationClosed';
 import {
     addStudentPriority,
     deleteStudentPriority,
@@ -41,6 +43,7 @@ function ChoosePlatform() {
     // This data allows us to store all the data from our back-end APis.
     // Specifically, associated with the selected type of the
     // Choosable Subjects, Student Priorities and Student Allowance.
+    const { isOpen: isRegistrationOpen } = useLoaderData() as { isOpen: boolean };
     const [selectedType, setSelectedType] = useState<SubjectType>('free');
     const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<ChoosableSubjectResponse[]>([]);
@@ -81,8 +84,9 @@ function ChoosePlatform() {
     }, []);
 
     useEffect(() => {
+        if (!isRegistrationOpen) return;
         loadData(selectedType);
-    }, [selectedType, loadData]);
+    }, [isRegistrationOpen, selectedType, loadData]);
 
     // Filter it by the select button property, which is either
     // 'free' or 'professional'.
@@ -194,6 +198,10 @@ function ChoosePlatform() {
             setDeletingId(null);
         }
     };
+
+    if (!isRegistrationOpen) {
+        return <RegistrationClosed />;
+    }
 
     return (
         <main className="bg-background min-h-screen pb-16">
