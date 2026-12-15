@@ -1,37 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { useSelector } from 'react-redux';
 import ImageCarousel from '@/components/ImageCarousel';
 import CourseSearch from '@/components/CourseSearch';
-import CourseCard from '@/components/CourseCard';
+import SubjectCard from '@/components/SubjectCard';
 import { Icon } from '@iconify/react';
-import { getFaculties, getStudentChoosableSubjects, getSubjects } from '@/services/subjectService';
-import type { Faculty, Subject, SubjectType } from '@/models/api';
-import type { RootState } from '@/store/store';
+import { getCourses, getFaculties, getSubjects } from '@/services/subjectService';
+import type { Course, Faculty, GetSubjectsParams, Subject } from '@/models/api';
 
 const PAGE_SIZE = 9;
 
-function parseCategoryParam(raw: string | null): '' | SubjectType {
-    if (raw === 'professional' || raw === 'free') return raw;
-    return '';
-}
-
 function Home() {
-    const [searchParams, setSearchParams] = useSearchParams();
-    const activeCategory = parseCategoryParam(searchParams.get('category'));
-    const user = useSelector((state: RootState) => state.user);
-
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [debouncedQuery, setDebouncedQuery] = useState<string>('');
     const [selectedFacultyId, setSelectedFacultyId] = useState<string>('');
+    const [selectedCourseId, setSelectedCourseId] = useState<string>('');
     const [faculties, setFaculties] = useState<Faculty[]>([]);
+    const [courses, setCourses] = useState<Course[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
-    const [choosableSubjects, setChoosableSubjects] = useState<Subject[]>([]);
     const [page, setPage] = useState<number>(1);
     const [hasMore, setHasMore] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    const [retryCount, setRetryCount] = useState<number>(0);
 
     // Debounce search input to avoid excessive API calls
     useEffect(() => {
@@ -43,7 +33,7 @@ function Home() {
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
-    // Load faculties once for category labels and filtering
+    // Load faculties and courses once for hierarchy resolution & filtering
     useEffect(() => {
         let cancelled = false;
 
@@ -54,7 +44,17 @@ function Home() {
                 }
             })
             .catch(() => {
-                // Non-fatal: subjects can still render without faculty labels
+                // Non-fatal
+            });
+
+        getCourses()
+            .then((data) => {
+                if (!cancelled) {
+                    setCourses(data ?? []);
+                }
+            })
+            .catch(() => {
+                // Non-fatal
             });
 
         return () => {
@@ -62,39 +62,24 @@ function Home() {
         };
     }, []);
 
-    // Load subjects depending on whether a student category filter is active
+    const facultyMap = useMemo(() => {
+        return new Map<number, Faculty>(faculties.map((f) => [f.ID ?? f.id ?? 0, f]));
+    }, [faculties]);
+
+    const courseMap = useMemo(() => {
+        return new Map<number, Course>(courses.map((c) => [c.id ?? c.ID ?? 0, c]));
+    }, [courses]);
+
+    const filteredCourses = useMemo(() => {
+        if (!selectedFacultyId) return courses;
+        return courses.filter(
+            (c) => String(c.faculty_id ?? c.FacultyID ?? '') === selectedFacultyId
+        );
+    }, [courses, selectedFacultyId]);
+
+    // Load subjects
     useEffect(() => {
         let cancelled = false;
-
-        if (activeCategory) {
-            if (user.id === -1) {
-                setChoosableSubjects([]);
-                setIsLoading(false);
-                setError(null);
-                return;
-            }
-
-            setIsLoading(true);
-            setError(null);
-
-            getStudentChoosableSubjects(activeCategory)
-                .then((items) => {
-                    if (cancelled) return;
-                    setChoosableSubjects(items.map((item) => item.subjectData));
-                    setHasMore(false);
-                })
-                .catch(() => {
-                    if (cancelled) return;
-                    setError('კატეგორიის მიხედვით საგნების ჩატვირთვა ვერ მოხერხდა.');
-                })
-                .finally(() => {
-                    if (!cancelled) setIsLoading(false);
-                });
-
-            return () => {
-                cancelled = true;
-            };
-        }
 
         const isFirstPage = page === 1;
         if (isFirstPage) {
@@ -104,12 +89,22 @@ function Home() {
         }
         setError(null);
 
-        getSubjects({
-            name: debouncedQuery || undefined,
-            faculty: selectedFacultyId || undefined,
+        const params: GetSubjectsParams = {
             page,
             page_size: PAGE_SIZE,
-        })
+        };
+
+        if (debouncedQuery) {
+            params.name = debouncedQuery;
+        }
+        if (selectedFacultyId && !Number.isNaN(Number(selectedFacultyId))) {
+            params.faculty = Number(selectedFacultyId);
+        }
+        if (selectedCourseId && !Number.isNaN(Number(selectedCourseId))) {
+            params.course_id = Number(selectedCourseId);
+        }
+
+        getSubjects(params)
             .then((data) => {
                 if (cancelled) return;
                 const incoming = data.subjects ?? [];
@@ -129,30 +124,60 @@ function Home() {
         return () => {
             cancelled = true;
         };
-    }, [activeCategory, user.id, debouncedQuery, selectedFacultyId, page]);
+    }, [debouncedQuery, selectedFacultyId, selectedCourseId, page, retryCount]);
 
-    const facultyMap = useMemo(() => {
-        return new Map<number, Faculty>(faculties.map((f) => [f.ID, f]));
-    }, [faculties]);
-
-    // Filter choosable subjects client-side when a student category is active
-    const visibleSubjects = useMemo(() => {
-        if (!activeCategory) return subjects;
-
-        const q = debouncedQuery.toLowerCase();
-        return choosableSubjects.filter((subj) => {
-            if (selectedFacultyId && String(subj.FacultyID) !== selectedFacultyId) {
+    const displayedSubjects = useMemo(() => {
+        return subjects.filter((subject) => {
+            const subjectCourseId = subject.course_id ?? subject.CourseID ?? 0;
+            if (selectedCourseId && String(subjectCourseId) !== selectedCourseId) {
                 return false;
             }
-            if (q && !subj.Name.toLowerCase().includes(q)) {
-                return false;
+            if (selectedFacultyId) {
+                const course = courseMap.get(subjectCourseId);
+                const courseFacultyId = course?.faculty_id ?? course?.FacultyID;
+                if (course && String(courseFacultyId ?? '') !== selectedFacultyId) {
+                    return false;
+                }
             }
             return true;
         });
-    }, [activeCategory, subjects, choosableSubjects, debouncedQuery, selectedFacultyId]);
+    }, [subjects, courseMap, selectedCourseId, selectedFacultyId]);
+
+    // When filtering by course or faculty, advance pages automatically if current slice has 0 matches
+    useEffect(() => {
+        const hasActiveFilter = Boolean(selectedCourseId || selectedFacultyId);
+        if (
+            !isLoading &&
+            !isLoadingMore &&
+            hasActiveFilter &&
+            displayedSubjects.length === 0 &&
+            hasMore
+        ) {
+            setPage((prev) => prev + 1);
+        }
+    }, [
+        isLoading,
+        isLoadingMore,
+        selectedCourseId,
+        selectedFacultyId,
+        displayedSubjects.length,
+        hasMore,
+    ]);
 
     const handleFacultyChange = (facultyId: string) => {
         setSelectedFacultyId(facultyId);
+        if (selectedCourseId) {
+            const currentCourse = courseMap.get(Number(selectedCourseId));
+            const currentFacultyId = currentCourse?.faculty_id ?? currentCourse?.FacultyID;
+            if (facultyId && currentCourse && String(currentFacultyId ?? '') !== facultyId) {
+                setSelectedCourseId('');
+            }
+        }
+        setPage(1);
+    };
+
+    const handleCourseChange = (courseId: string) => {
+        setSelectedCourseId(courseId);
         setPage(1);
     };
 
@@ -160,18 +185,9 @@ function Home() {
         setSearchQuery('');
         setDebouncedQuery('');
         setSelectedFacultyId('');
+        setSelectedCourseId('');
         setPage(1);
-        if (activeCategory) {
-            setSearchParams({});
-        }
     };
-
-    const activeCategoryTitle =
-        activeCategory === 'professional'
-            ? 'პროფესიული ასარჩევი საგნები'
-            : activeCategory === 'free'
-              ? 'თავისუფალი კრედიტის საგნები'
-              : null;
 
     return (
         <main className="min-h-screen bg-background py-8 px-4 md:px-8 flex flex-col gap-8 md:gap-10">
@@ -180,46 +196,41 @@ function Home() {
                 selectedFacultyId={selectedFacultyId}
                 onFacultyChange={handleFacultyChange}
             />
-            {/* Search Bar & Faculty Filter */}
-            <div className="flex flex-col gap-4 items-center w-full max-w-[1240px] mx-auto">
-                <CourseSearch
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="ძებნა..."
-                />
 
-                {activeCategoryTitle && (
-                    <div className="flex items-center gap-3 bg-primary/10 text-primary px-4 py-1.5 rounded-full text-sm font-semibold">
-                        <span>კატეგორია: {activeCategoryTitle}</span>
-                        <button
-                            type="button"
-                            onClick={() => setSearchParams({})}
-                            className="hover:opacity-70 cursor-pointer"
-                            aria-label="კატეგორიის ფილტრის მოხსნა"
-                        >
-                            <Icon icon="mdi:close-circle" className="size-4" />
-                        </button>
-                    </div>
-                )}
+            {/* Search Bar & Course Filter */}
+            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between w-full max-w-[1240px] mx-auto">
+                <div className="w-full sm:flex-1">
+                    <CourseSearch
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="ძებნა..."
+                    />
+                </div>
+
+                <div className="w-full sm:w-72 shrink-0">
+                    <select
+                        aria-label="პროგრამის ფილტრი"
+                        value={selectedCourseId}
+                        onChange={(e) => handleCourseChange(e.target.value)}
+                        className="w-full h-11 rounded-xl border border-gray-300 bg-white px-3.5 text-sm text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                    >
+                        <option value="">ყველა პროგრამა</option>
+                        {filteredCourses.map((course) => {
+                            const cid = course.id ?? course.ID ?? 0;
+                            const cname = course.name ?? course.Name ?? '';
+                            return (
+                                <option key={cid} value={String(cid)}>
+                                    {cname}
+                                </option>
+                            );
+                        })}
+                    </select>
+                </div>
             </div>
-            {/* Courses Grid */}
+
+            {/* Subjects Grid */}
             <div className="w-full max-w-[1240px] mx-auto">
-                {activeCategory && user.id === -1 ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-center gap-4">
-                        <Icon icon="mdi:lock-outline" className="size-14 text-primary/70" />
-                        <h3 className="text-xl font-bold text-primary">საჭიროა ავტორიზაცია</h3>
-                        <p className="text-gray-600 max-w-md">
-                            სტუდენტის კატეგორიების („{activeCategoryTitle}“) სანახავად გთხოვთ
-                            შეხვიდეთ თქვენს ანგარიშში.
-                        </p>
-                        <Link
-                            to="/login"
-                            className="px-6 py-2 rounded-full bg-primary text-white font-semibold hover:opacity-90 transition"
-                        >
-                            შესვლა
-                        </Link>
-                    </div>
-                ) : isLoading ? (
+                {isLoading ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-3 text-primary">
                         <Icon icon="mdi:loading" className="size-10 animate-spin" />
                         <p className="font-medium">საგნები იტვირთება...</p>
@@ -230,24 +241,38 @@ function Home() {
                         <p className="text-red-700 font-medium">{error}</p>
                         <button
                             type="button"
-                            onClick={() => setPage(1)}
+                            onClick={() => {
+                                setPage(1);
+                                setRetryCount((prev) => prev + 1);
+                            }}
                             className="mt-1 px-5 py-2 rounded-full bg-primary text-white text-sm font-medium hover:opacity-90 cursor-pointer"
                         >
                             თავიდან ცდა
                         </button>
                     </div>
-                ) : visibleSubjects.length > 0 ? (
+                ) : displayedSubjects.length > 0 ? (
                     <div className="flex flex-col items-center gap-8">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 w-full">
-                            {visibleSubjects.map((subject) => {
-                                const facultyName =
-                                    facultyMap.get(subject.FacultyID)?.Name ?? 'საგანი';
+                            {displayedSubjects.map((subject) => {
+                                const sid = subject.id ?? subject.ID ?? 0;
+                                const sname = subject.name ?? subject.Name ?? '';
+                                const scredit = subject.credit ?? subject.Credit ?? 0;
+                                const scourseId = subject.course_id ?? subject.CourseID ?? 0;
+
+                                const course = courseMap.get(scourseId);
+                                const courseFacultyId = course?.faculty_id ?? course?.FacultyID;
+                                const faculty =
+                                    courseFacultyId !== undefined
+                                        ? facultyMap.get(courseFacultyId)
+                                        : undefined;
+
                                 return (
-                                    <CourseCard
-                                        key={subject.ID}
-                                        title={subject.Name}
-                                        instructor={`${subject.Credit} კრედიტი`}
-                                        category={facultyName}
+                                    <SubjectCard
+                                        key={sid}
+                                        title={sname}
+                                        credits={scredit}
+                                        courseName={course?.name ?? course?.Name}
+                                        facultyName={faculty?.Name ?? faculty?.name}
                                         image="/course.svg"
                                         onClick={() => console.log('არჩეული საგანი:', subject)}
                                     />
@@ -255,7 +280,7 @@ function Home() {
                             })}
                         </div>
 
-                        {!activeCategory && hasMore && (
+                        {hasMore && (
                             <button
                                 type="button"
                                 disabled={isLoadingMore}
@@ -267,7 +292,7 @@ function Home() {
                         )}
                     </div>
                 ) : (
-                    /* Empty State when no courses match */
+                    /* Empty State when no subjects match */
                     <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
                         <Icon
                             icon="mdi:magnify-remove-outline"

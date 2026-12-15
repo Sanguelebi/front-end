@@ -1,5 +1,6 @@
-// Backend-aligned TypeScript interfaces & types
-
+// ==========================================
+// 1. src/models/api.ts
+// ==========================================
 export type Role = 'student' | 'coordinator' | 'manager' | 'admin';
 export type Gender = 'male' | 'female';
 export type StudentStatus = 'active' | 'inactive' | 'academicPause';
@@ -11,39 +12,73 @@ export interface Faculty {
     Name: string;
     Description: string;
     PhotoURL: string | null;
+    id?: number;
+    name?: string;
+    description?: string;
+    photo_url?: string | null;
+}
+
+export interface Course {
+    id: number;
+    name: string;
+    description?: string;
+    faculty_id: number;
+    ID?: number;
+    Name?: string;
+    FacultyID?: number;
 }
 
 export interface Subject {
-    ID: number;
-    Name: string;
-    Description: string;
-    Credit: number;
-    FacultyID: number;
-    SyllabusPdfURL: string | null;
+    id: number;
+    name: string;
+    description: string;
+    credit: number;
+    course_id: number;
+    syllabus_pdf_url?: string | null;
+    SubjectUUID?: string;
+    ID?: number;
+    Name?: string;
+    Description?: string;
+    Credit?: number;
+    CourseID?: number;
+    SyllabusPdfURL?: string | null;
 }
 
 export interface Lecturer {
-    ID: number;
-    FirstName: string;
-    LastName: string;
-    Description: string;
-    PhotoUrl: string | null;
+    id: number;
+    first_name: string;
+    last_name: string;
+    description: string;
+    photo_url?: string | null;
+    FirstName?: string;
+    LastName?: string;
+    Description?: string;
+    PhotoUrl?: string | null;
 }
 
 export interface SubjectGroup {
-    ID: number;
-    GroupNo: number;
-    SubjectId: number;
-    Day: number;
-    From: string;
-    To: string;
-    MaxStudent: number;
-    LectureType: LectureType;
-    LecturerId: number;
+    id: number;
+    group_no: number;
+    subject_id: number;
+    day: number;
+    from: string;
+    to: string;
+    max_student: number;
+    lecture_type: LectureType;
+    lecturer_id: number;
+    lecturer?: Lecturer;
+    ID?: number;
+    GroupNo?: number;
+    SubjectId?: number;
+    Day?: number;
+    From?: string;
+    To?: string;
+    MaxStudent?: number;
+    LectureType?: LectureType;
+    LecturerId?: number;
     Lecturer?: Lecturer;
 }
 
-// Auth
 export interface LoginRequest {
     email: string;
     password: string;
@@ -56,7 +91,9 @@ export interface LoginUser {
     first_name: string;
     last_name: string;
     photo_url: string;
-    student_status?: StudentStatus;
+    course_id?: number | null;
+    course_ids?: number[];
+    student_status?: StudentStatus | null;
 }
 
 export interface LoginResponse {
@@ -64,19 +101,11 @@ export interface LoginResponse {
     user: LoginUser;
 }
 
-// Users (Admin)
-export interface User {
-    id: number;
-    email: string;
-    role: Role;
-    first_name: string;
-    last_name: string;
-    gender: Gender;
-    personal_no: string;
-    phone_number: string;
-    photo_url: string;
-    student_status: StudentStatus | null;
-    faculty_id: number | null;
+export interface User extends LoginUser {
+    gender?: Gender;
+    personal_no?: string;
+    phone_number?: string;
+    faculty_id?: number | null;
 }
 
 export interface RegisterUserRequest {
@@ -90,13 +119,32 @@ export interface RegisterUserRequest {
     phone_number: string;
     photo_url: string;
     student_status?: StudentStatus;
+    course_id?: number;
+    course_ids?: number[];
 }
 
-export type EditUserRequest = Partial<Omit<RegisterUserRequest, 'password'>>;
+export interface EditUserRequest {
+    email?: string;
+    first_name?: string;
+    last_name?: string;
+    gender?: Gender;
+    personal_no?: string;
+    phone_number?: string;
+    photo_url?: string;
+    student_status?: StudentStatus;
+    role?: Role;
+    course_id?: number;
+    course_ids?: number[];
+}
 
-// Subjects & Faculties
+export interface GetUsersResponse {
+    message: string;
+    users: User[];
+}
+
 export interface GetSubjectsParams {
-    faculty?: number | string;
+    faculty?: number;
+    course_id?: number;
     name?: string;
     page?: number;
     page_size?: number;
@@ -112,7 +160,11 @@ export interface GetFacultiesResponse {
     faculties: Faculty[];
 }
 
-// Student Choosable Subjects & Priorities
+export interface GetCoursesResponse {
+    courses?: Course[];
+    data?: Course[];
+}
+
 export interface ChoosableSubjectResponse {
     subjectData: Subject;
     subjectGroups: SubjectGroup[];
@@ -123,6 +175,12 @@ export interface GetChoosableSubjectsResponse {
     subjects: ChoosableSubjectResponse[];
 }
 
+export interface StudentSummary {
+    id: number;
+    first_name: string;
+    last_name: string;
+}
+
 export interface StudentPriority {
     id: number;
     priority: number;
@@ -131,6 +189,29 @@ export interface StudentPriority {
     student_id: number;
     confirm: boolean;
     subject_type: SubjectType;
+    subject_group?: SubjectGroup & {
+        subject?: Subject;
+    };
+    student?: StudentSummary;
+}
+
+export interface ChoosableSubjectRecord {
+    id: number;
+    course_id: number;
+    course?: Course;
+    subject_id: number;
+    subject?: Subject;
+    subject_type: SubjectType;
+    from_semester: number;
+    to_semester: number;
+}
+
+export interface ChoosableSubjectPayload {
+    course_id: number;
+    subject_id: number;
+    subject_type: SubjectType;
+    from_semester: number;
+    to_semester: number;
 }
 
 export interface GetPrioritiesResponse {
@@ -161,7 +242,6 @@ export interface GetCoordinatorPrioritiesResponse {
     data: StudentPriority[];
 }
 
-// Manager Overview
 export interface SubjectGroupOverview {
     group_id: number;
     group_no: number;
