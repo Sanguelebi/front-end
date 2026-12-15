@@ -168,6 +168,16 @@ function Header() {
                                 >
                                     მოთხოვნები
                                 </Link>
+                                <Link
+                                    to="/choosable-subjects"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/choosable-subjects'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
+                                >
+                                    არჩევითი საგნების მართვა
+                                </Link>
                             </div>
                         )}
 
@@ -175,14 +185,32 @@ function Header() {
                         {isProgramHead && (
                             <div className="flex items-center gap-6 lg:gap-10">
                                 <Link
-                                    to="/courses"
-                                    className="text-background text-base lg:text-lg hover:underline cursor-pointer font-medium"
+                                    to="/subjects"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/subjects'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
                                 >
                                     საგნები
                                 </Link>
                                 <Link
+                                    to="/choosable-subjects"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/choosable-subjects'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
+                                >
+                                    არჩევითი საგნების მართვა
+                                </Link>
+                                <Link
                                     to="/students"
-                                    className="text-background text-base lg:text-lg underline underline-offset-8 cursor-pointer font-bold"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/students'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
                                 >
                                     სტუდენტები
                                 </Link>

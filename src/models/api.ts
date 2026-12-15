@@ -119,9 +119,28 @@ export interface RegisterUserRequest {
     phone_number: string;
     photo_url: string;
     student_status?: StudentStatus;
+    course_id?: number;
+    course_ids?: number[];
 }
 
-export type EditUserRequest = Partial<Omit<RegisterUserRequest, 'password'>>;
+export interface EditUserRequest {
+    email?: string;
+    first_name?: string;
+    last_name?: string;
+    gender?: Gender;
+    personal_no?: string;
+    phone_number?: string;
+    photo_url?: string;
+    student_status?: StudentStatus;
+    role?: Role;
+    course_id?: number;
+    course_ids?: number[];
+}
+
+export interface GetUsersResponse {
+    message: string;
+    users: User[];
+}
 
 export interface GetSubjectsParams {
     faculty?: number;
@@ -156,6 +175,12 @@ export interface GetChoosableSubjectsResponse {
     subjects: ChoosableSubjectResponse[];
 }
 
+export interface StudentSummary {
+    id: number;
+    first_name: string;
+    last_name: string;
+}
+
 export interface StudentPriority {
     id: number;
     priority: number;
@@ -164,6 +189,29 @@ export interface StudentPriority {
     student_id: number;
     confirm: boolean;
     subject_type: SubjectType;
+    subject_group?: SubjectGroup & {
+        subject?: Subject;
+    };
+    student?: StudentSummary;
+}
+
+export interface ChoosableSubjectRecord {
+    id: number;
+    course_id: number;
+    course?: Course;
+    subject_id: number;
+    subject?: Subject;
+    subject_type: SubjectType;
+    from_semester: number;
+    to_semester: number;
+}
+
+export interface ChoosableSubjectPayload {
+    course_id: number;
+    subject_id: number;
+    subject_type: SubjectType;
+    from_semester: number;
+    to_semester: number;
 }
 
 export interface GetPrioritiesResponse {

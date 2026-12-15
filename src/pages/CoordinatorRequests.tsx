@@ -9,47 +9,46 @@ import type { StudentPriority } from '@/models/api';
 
 type TabType = 'confirmed' | 'unconfirmed';
 
-// Optional nested fields in case the API returns joined subject/group details
-type EnrichedStudentPriority = StudentPriority & {
-    subject_name?: string;
-    subject_code?: string;
-    lecturer_name?: string;
-    day_of_week?: string;
-    start_time?: string;
-    end_time?: string;
-    subject?: {
-        name?: string;
-        code?: string;
-    };
-    subject_group?: {
-        lecturer_name?: string;
-        day_of_week?: string;
-        start_time?: string;
-        end_time?: string;
-        subject?: {
-            name?: string;
-            code?: string;
-        };
-    };
+const DAY_NAMES: Record<number, string> = {
+    1: 'ორშაბათი',
+    2: 'სამშაბათი',
+    3: 'ოთხშაბათი',
+    4: 'ხუთშაბათი',
+    5: 'პარასკევი',
+    6: 'შაბათი',
+    7: 'კვირა',
 };
+
+function getPriorityLabel(priority: number): string {
+    switch (priority) {
+        case 1:
+            return 'ძირითადი';
+        case 2:
+            return 'სარეზერვო #1';
+        case 3:
+            return 'სარეზერვო #2';
+        default:
+            return `პრიორიტეტი #${priority}`;
+    }
+}
 
 interface SlotGroup {
     key: string;
     slotId: number;
     subjectType: StudentPriority['subject_type'];
-    items: EnrichedStudentPriority[];
+    items: StudentPriority[];
 }
 
 interface StudentGroup {
     studentId: number;
-    studentName?: string;
+    studentName: string;
     professionalSlots: SlotGroup[];
     freeSlots: SlotGroup[];
     totalCount: number;
 }
 
 function CoordinatorRequests() {
-    const [priorities, setPriorities] = useState<EnrichedStudentPriority[]>([]);
+    const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [activeTab, setActiveTab] = useState<TabType>('unconfirmed');
     const [openStudentId, setOpenStudentId] = useState<number | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -62,7 +61,7 @@ function CoordinatorRequests() {
         setError(null);
         try {
             const data = await getCoordinatorStudentPriorities();
-            setPriorities(data as EnrichedStudentPriority[]);
+            setPriorities(data);
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -85,7 +84,7 @@ function CoordinatorRequests() {
         try {
             await toggleConfirmSubject(priorityId);
             const updated = await getCoordinatorStudentPriorities();
-            setPriorities(updated as EnrichedStudentPriority[]);
+            setPriorities(updated);
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
@@ -106,7 +105,7 @@ function CoordinatorRequests() {
         const wantConfirmed = activeTab === 'confirmed';
         const filtered = priorities.filter((p) => p.confirm === wantConfirmed);
 
-        const byStudent = new Map<number, EnrichedStudentPriority[]>();
+        const byStudent = new Map<number, StudentPriority[]>();
         for (const item of filtered) {
             const list = byStudent.get(item.student_id) ?? [];
             list.push(item);
@@ -116,6 +115,12 @@ function CoordinatorRequests() {
         const result: StudentGroup[] = [];
 
         for (const [studentId, items] of byStudent.entries()) {
+            const firstStudent = items[0]?.student;
+            const studentName =
+                firstStudent && (firstStudent.first_name || firstStudent.last_name)
+                    ? `${firstStudent.first_name} ${firstStudent.last_name}`.trim()
+                    : `სტუდენტი #${studentId}`;
+
             // Group by BOTH subject_type and slot_id so free slot #1 and professional slot #1 never collide
             const byCompositeSlot = new Map<string, SlotGroup>();
 
@@ -146,6 +151,7 @@ function CoordinatorRequests() {
 
             result.push({
                 studentId,
+                studentName,
                 professionalSlots,
                 freeSlots,
                 totalCount: items.length,
@@ -168,29 +174,41 @@ function CoordinatorRequests() {
             <div className="flex flex-col gap-2">
                 {slot.items.map((item) => {
                     const isBusy = togglingId === item.id;
+                    const group = item.subject_group;
                     const subjectTitle =
-                        item.subject_name ||
-                        item.subject?.name ||
-                        item.subject_group?.subject?.name;
-                    const lecturer = item.lecturer_name || item.subject_group?.lecturer_name;
-                    const day = item.day_of_week || item.subject_group?.day_of_week;
-                    const timeRange =
-                        item.start_time && item.end_time
-                            ? `${item.start_time} - ${item.end_time}`
-                            : item.subject_group?.start_time && item.subject_group?.end_time
-                              ? `${item.subject_group.start_time} - ${item.subject_group.end_time}`
-                              : null;
+                        group?.subject?.name ||
+                        group?.subject?.Name ||
+                        `საგანი (ჯგუფი #${item.subject_group_id})`;
+                    const lecturerObj = group?.lecturer ?? group?.Lecturer;
+                    const lecturer = lecturerObj
+                        ? `${lecturerObj.first_name ?? lecturerObj.FirstName ?? ''} ${lecturerObj.last_name ?? lecturerObj.LastName ?? ''}`.trim()
+                        : null;
+                    const dayNum = group?.day ?? group?.Day;
+                    const day = dayNum ? (DAY_NAMES[dayNum] ?? `დღე ${dayNum}`) : null;
+                    const fromTime = group?.from ?? group?.From;
+                    const toTime = group?.to ?? group?.To;
+                    const timeRange = fromTime && toTime ? `${fromTime} - ${toTime}` : null;
+                    const groupNo = group?.group_no ?? group?.GroupNo ?? item.subject_group_id;
+                    const maxStudent = group?.max_student ?? group?.MaxStudent;
+                    const credit = group?.subject?.credit ?? group?.subject?.Credit;
 
                     return (
-                        <div className="rounded-full shadow-[4px_4px_0px_0px_#751f20]">
-                            <div
-                                key={item.id}
-                                className="border-3 border-solid border-[#9c784e] bg-background rounded-2xl md:rounded-full px-4 md:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-primary shadow-sm"
-                            >
-                                {/* Left: Priority Badge + Subject / Group */}
-                                <div className=" flex flex-wrap items-center gap-2.5 min-w-0">
+                        <div
+                            key={item.id}
+                            className="rounded-full shadow-[4px_4px_0px_0px_#751f20]"
+                        >
+                            <div className="border-3 border-solid border-[#9c784e] bg-background rounded-2xl md:rounded-full px-4 md:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-primary shadow-sm">
+                                {/* Left: Priority Badge + Subject / Lecturer / Schedule */}
+                                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                                    <span className="bg-primary text-background text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0">
+                                        {getPriorityLabel(item.priority)}
+                                    </span>
+
                                     <div className="flex flex-col md:flex-row md:items-center gap-1 md:gap-2.5 text-sm">
-                                        <h4 className="font-bold">პრიტოგრაფია</h4>
+                                        <h4 className="font-bold">
+                                            {subjectTitle}
+                                            {credit ? ` (${credit} კრ.)` : ''}
+                                        </h4>
 
                                         {(lecturer || day || timeRange) && (
                                             <span className="text-xs text-primary/80 font-medium">
@@ -202,9 +220,12 @@ function CoordinatorRequests() {
                                     </div>
                                 </div>
 
-                                {/* Right: Action Button */}
+                                {/* Right: Group, Capacity, Action Button */}
                                 <div className="flex items-center ml-auto gap-3">
-                                    <span className="font-bold">ჯგუფი {item.subject_group_id}</span>
+                                    <span className="font-bold text-sm">
+                                        ჯგუფი {groupNo}
+                                        {maxStudent !== undefined ? ` • მაქს. ${maxStudent}` : ''}
+                                    </span>
 
                                     <button
                                         type="button"
@@ -307,7 +328,7 @@ function CoordinatorRequests() {
                                             className="border-3 border-solid border-[#9c784e] w-full bg-background rounded-full px-6 py-3 flex items-center justify-between gap-4 text-primary font-bold shadow-sm hover:opacity-95 transition cursor-pointer z-10"
                                         >
                                             <span className="text-lg md:text-lg">
-                                                სტუდენტი #{student.studentId}
+                                                {student.studentName}
                                             </span>
 
                                             <div className="flex items-center gap-3">
