@@ -8,7 +8,9 @@ export interface UserState {
     first_name: string;
     last_name: string;
     photo_url: string;
-    student_status?: StudentStatus;
+    course_id?: number | null;
+    course_ids?: number[];
+    student_status?: StudentStatus | null;
 }
 
 const emptyUser: UserState = {
@@ -18,6 +20,9 @@ const emptyUser: UserState = {
     first_name: '',
     last_name: '',
     photo_url: '',
+    course_id: null,
+    course_ids: [],
+    student_status: null,
 };
 
 function loadStoredUser(): UserState {
@@ -29,6 +34,7 @@ function loadStoredUser(): UserState {
             return {
                 ...emptyUser,
                 ...parsed,
+                course_ids: Array.isArray(parsed.course_ids) ? parsed.course_ids : [],
             };
         }
     } catch {
@@ -44,12 +50,22 @@ export const userSlice = createSlice({
     initialState,
     reducers: {
         setUser: (_state, action: PayloadAction<UserState>) => {
-            return action.payload;
+            return {
+                ...emptyUser,
+                ...action.payload,
+                course_ids: Array.isArray(action.payload.course_ids)
+                    ? action.payload.course_ids
+                    : [],
+            };
         },
         updateUser: (state, action: PayloadAction<Partial<UserState>>) => {
             return {
                 ...state,
                 ...action.payload,
+                course_ids:
+                    action.payload.course_ids !== undefined
+                        ? action.payload.course_ids
+                        : state.course_ids,
             };
         },
         clearUser: () => {
