@@ -12,6 +12,7 @@ import type {
     SubjectGroup,
     SubjectType,
 } from '@/models/api';
+import type { PrerequisiteRule } from '@/validation/SubjectFormValidation';
 
 function normalizeFaculty(raw: Faculty): Faculty {
     const resolvedId = raw.ID ?? raw.id ?? 0;
@@ -140,4 +141,103 @@ export async function getStudentChoosableSubjects(
             subject_groups: rawGroups,
         } as ChoosableSubjectResponse;
     });
+}
+
+export interface SubjectPayload {
+    course_id: number;
+    credit: number;
+    description: string;
+    name: string;
+    syllabus_pdf_url?: string | null;
+}
+
+export interface AddPrerequisitePayload {
+    bucket_id: number;
+    prerequisite_id: number;
+    subject_id: number;
+}
+
+export async function createSubject(payload: SubjectPayload): Promise<Subject> {
+    const response = await apiClient.post<Subject | { subject?: Subject; data?: Subject }>(
+        '/subjects',
+        payload
+    );
+    const raw =
+        (response.data as { subject?: Subject; data?: Subject }).subject ??
+        (response.data as { subject?: Subject; data?: Subject }).data ??
+        (response.data as Subject);
+    return normalizeSubject(raw);
+}
+
+export async function updateSubject(id: number, payload: SubjectPayload): Promise<Subject> {
+    const response = await apiClient.patch<Subject | { subject?: Subject; data?: Subject }>(
+        '/subjects',
+        payload,
+        {
+            params: { id },
+        }
+    );
+    const raw =
+        (response.data as { subject?: Subject; data?: Subject }).subject ??
+        (response.data as { subject?: Subject; data?: Subject }).data ??
+        (response.data as Subject);
+    return normalizeSubject(raw);
+}
+
+export async function addPrerequisite(payload: AddPrerequisitePayload): Promise<void> {
+    await apiClient.post('/prerequisite', payload);
+}
+
+interface RawPrerequisiteRow {
+    prerequisite_id?: number;
+    PrerequisiteID?: number;
+    prerequisiteId?: number;
+    bucket_id?: number;
+    BucketID?: number;
+    bucketId?: number;
+}
+
+export function normalizePrerequisiteRows(rows: RawPrerequisiteRow[]): PrerequisiteRule[] {
+    const bucketMap = new Map<number, number[]>();
+
+    for (const row of rows) {
+        const prereqId = Number(
+            row.prerequisite_id ?? row.PrerequisiteID ?? row.prerequisiteId ?? 0
+        );
+        const bucketId = Number(row.bucket_id ?? row.BucketID ?? row.bucketId ?? 1) || 1;
+        if (!prereqId) continue;
+
+        const list = bucketMap.get(bucketId) ?? [];
+        if (!list.includes(prereqId)) {
+            list.push(prereqId);
+        }
+        bucketMap.set(bucketId, list);
+    }
+
+    return Array.from(bucketMap.entries()).map(([bucket_id, prerequisite_ids]) => ({
+        bucket_id,
+        prerequisite_ids,
+    }));
+}
+
+export async function fetchSubjectPrerequisiteRules(
+    subjectId: number
+): Promise<PrerequisiteRule[]> {
+    if (!subjectId) return [];
+
+    // Update path/params if your Swagger uses a different GET route for prerequisites
+    const res = await apiClient.get('/prerequisite', {
+        params: { subject_id: subjectId },
+    });
+
+    const rawBody = res?.data;
+    const rows: RawPrerequisiteRow[] = Array.isArray(rawBody)
+        ? rawBody
+        : Array.isArray(rawBody?.data)
+          ? rawBody.data
+          : Array.isArray(rawBody?.prerequisites)
+            ? rawBody.prerequisites
+            : [];
+
+    return normalizePrerequisiteRows(rows);
 }

@@ -2,12 +2,36 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Icon } from '@iconify/react';
 import SubjectCard from '@/components/SubjectCard';
-import { getCourses, getFaculties, getSubjects } from '@/services/subjectService';
+import SubjectForm from '@/components/SubjectForm';
+import {
+    addPrerequisite,
+    createSubject,
+    fetchSubjectPrerequisiteRules,
+    getCourses,
+    getFaculties,
+    getSubjects,
+    normalizePrerequisiteRows,
+    type SubjectPayload,
+    updateSubject,
+} from '@/services/subjectService';
 import type { RootState } from '@/store/store';
 import type { Course, Faculty, Subject } from '@/models/api';
+import type { PrerequisiteRule, SubjectFormData } from '@/validation/SubjectFormValidation';
 
 const SUBJECT_BATCH_SIZE = 50;
 const PAGE_SIZE = 9;
+
+function extractCreatedSubjectId(saved: unknown): number {
+    const res = saved as
+        | { id?: number; ID?: number; message?: string; data?: { id?: number; ID?: number } }
+        | undefined;
+
+    const directId = Number(res?.id ?? res?.ID ?? res?.data?.id ?? res?.data?.ID ?? 0);
+    if (directId > 0) return directId;
+
+    const match = res?.message?.match(/\bId:\s*(\d+)/i);
+    return match ? Number(match[1]) : 0;
+}
 
 function CourseSubjects() {
     const user = useSelector((state: RootState) => state.user);
@@ -20,6 +44,93 @@ function CourseSubjects() {
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [retryCount, setRetryCount] = useState<number>(0);
+
+    const [isFormOpen, setIsFormOpen] = useState<boolean>(false);
+    const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+    const [editingPrerequisiteRules, setEditingPrerequisiteRules] = useState<PrerequisiteRule[]>(
+        []
+    );
+    const [isLoadingPrerequisites, setIsLoadingPrerequisites] = useState<boolean>(false);
+
+    const handleAddClick = () => {
+        setEditingSubject(null);
+        setEditingPrerequisiteRules([]);
+        setIsLoadingPrerequisites(false);
+        setIsFormOpen(true);
+    };
+
+    const handleSubjectClick = async (subject: Subject) => {
+        const subjId = Number(subject.id ?? subject.ID ?? 0);
+        const rawSubj = subject as Subject & {
+            prerequisites?: Array<{
+                prerequisite_id?: number;
+                PrerequisiteID?: number;
+                prerequisiteId?: number;
+                bucket_id?: number;
+                BucketID?: number;
+                bucketId?: number;
+            }>;
+        };
+        const inlineRules = Array.isArray(rawSubj.prerequisites)
+            ? normalizePrerequisiteRows(rawSubj.prerequisites)
+            : [];
+
+        setEditingSubject(subject);
+        setEditingPrerequisiteRules(inlineRules);
+        setIsFormOpen(true);
+
+        if (subjId > 0) {
+            setIsLoadingPrerequisites(true);
+            try {
+                const rules = await fetchSubjectPrerequisiteRules(subjId);
+                setEditingPrerequisiteRules(rules);
+            } catch (err) {
+                console.warn('Could not fetch existing prerequisites:', err);
+            } finally {
+                setIsLoadingPrerequisites(false);
+            }
+        }
+    };
+
+    const handleCloseForm = () => {
+        setIsFormOpen(false);
+        setEditingSubject(null);
+        setEditingPrerequisiteRules([]);
+        setIsLoadingPrerequisites(false);
+    };
+
+    const handleSubmitSubject = async (data: SubjectFormData): Promise<Subject> => {
+        const trimmedUrl = data.syllabus_pdf_url?.trim();
+        const payload: SubjectPayload = {
+            name: data.name,
+            description: data.description,
+            credit: data.credit,
+            course_id: data.course_id,
+            ...(trimmedUrl ? { syllabus_pdf_url: trimmedUrl } : {}),
+        };
+
+        const editingId = editingSubject ? Number(editingSubject.id ?? editingSubject.ID ?? 0) : 0;
+
+        const saved =
+            editingId > 0 ? await updateSubject(editingId, payload) : await createSubject(payload);
+
+        const resolvedId = editingId > 0 ? editingId : extractCreatedSubjectId(saved);
+        setRetryCount((prev) => prev + 1);
+
+        return {
+            ...(saved ?? ({} as Subject)),
+            id: resolvedId || (saved as Subject)?.id,
+            ID: resolvedId || (saved as Subject)?.ID,
+        };
+    };
+
+    const handleAddPrerequisite = async (prereqPayload: {
+        subject_id: number;
+        prerequisite_id: number;
+        bucket_id: number;
+    }) => {
+        await addPrerequisite(prereqPayload);
+    };
 
     const isCoordinator = user.role === 'coordinator';
 
@@ -137,28 +248,13 @@ function CourseSubjects() {
         return coordinatorSubjects.slice(startIndex, startIndex + PAGE_SIZE);
     }, [coordinatorSubjects, safePage]);
 
-    const handleAddClick = () => {
-        console.log('new add', {
-            selectedCourseId: selectedCourseId ? Number(selectedCourseId) : null,
-            coordinatorId: user.id,
-        });
-    };
+    const editingSubjectId = editingSubject
+        ? Number(editingSubject.id ?? editingSubject.ID ?? 0)
+        : undefined;
 
-    const handleSubjectClick = (subject: Subject) => {
-        const subjectId = subject.id ?? subject.ID ?? 0;
-        const subjectName = subject.name ?? subject.Name ?? '';
-        const courseId = subject.course_id ?? subject.CourseID ?? 0;
-        const course = courseMap.get(courseId);
-
-        console.log('Open form for subject:', {
-            id: subjectId,
-            name: subjectName,
-            course_id: courseId,
-            course_name: course?.name ?? course?.Name,
-            coordinator_id: user.id,
-            subject,
-        });
-    };
+    const controlledCourses = useMemo(() => {
+        return courses.filter((c) => controlledCourseIds.has(Number(c.id ?? c.ID ?? 0)));
+    }, [courses, controlledCourseIds]);
 
     if (!isCoordinator) {
         return (
@@ -340,6 +436,37 @@ function CourseSubjects() {
                     </div>
                 )}
             </div>
+
+            <SubjectForm
+                id={editingSubjectId && editingSubjectId > 0 ? editingSubjectId : undefined}
+                isOpen={isFormOpen}
+                onClose={handleCloseForm}
+                courses={controlledCourses}
+                allCourses={courses}
+                allSubjects={subjects}
+                defaultCourseId={selectedCourseId ? Number(selectedCourseId) : undefined}
+                isLoadingPrerequisites={isLoadingPrerequisites}
+                initialValues={
+                    editingSubject
+                        ? {
+                              name: editingSubject.name ?? editingSubject.Name ?? '',
+                              description:
+                                  editingSubject.description ?? editingSubject.Description ?? '',
+                              credit: editingSubject.credit ?? editingSubject.Credit ?? 5,
+                              course_id: Number(
+                                  editingSubject.course_id ?? editingSubject.CourseID ?? 0
+                              ),
+                              syllabus_pdf_url:
+                                  editingSubject.syllabus_pdf_url ??
+                                  editingSubject.SyllabusPdfURL ??
+                                  '',
+                              prerequisite_rules: editingPrerequisiteRules,
+                          }
+                        : undefined
+                }
+                onSubmitSubject={handleSubmitSubject}
+                onAddPrerequisite={handleAddPrerequisite}
+            />
         </main>
     );
 }
