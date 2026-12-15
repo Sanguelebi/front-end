@@ -7,6 +7,8 @@ import type {
     SubjectType,
 } from '@/models/api';
 
+// TODO: FIX THIS ENTIRE THING.
+
 interface RawChoosableSubject {
     ID?: number;
     id?: number;
@@ -58,13 +60,15 @@ function normalizeChoosable(raw: RawChoosableSubject): ChoosableSubjectRecord {
     };
 }
 
+export type ChoosableSubjectTier = 'free' | 'professional';
+
 export async function getChoosableSubjectsList(
-    courseId?: number
+    subjectType?: ChoosableSubjectTier
 ): Promise<ChoosableSubjectRecord[]> {
     const response = await apiClient.get<{ choosable_subjects?: RawChoosableSubject[] }>(
-        '/choosable-subjects',
+        '/student/choosable-subjects',
         {
-            params: courseId ? { course_id: courseId } : undefined,
+            params: subjectType ? { subjectType } : undefined,
         }
     );
     return (response.data.choosable_subjects ?? []).map(normalizeChoosable);
@@ -88,4 +92,3 @@ export async function deleteChoosableSubject(id: number): Promise<void> {
         params: { id },
     });
 }
-

@@ -27,7 +27,7 @@ function ChoosableSubjectsManagement() {
     const [courses, setCourses] = useState<Course[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [courseFilter, setCourseFilter] = useState<string>('');
-    const [typeFilter, setTypeFilter] = useState<'all' | SubjectType>('all');
+    const [typeFilter, setTypeFilter] = useState<SubjectType>('professional');
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -38,7 +38,7 @@ function ChoosableSubjectsManagement() {
         setError(null);
         try {
             const [choosables, coursesList, subjectsRes] = await Promise.all([
-                getChoosableSubjectsList(),
+                getChoosableSubjectsList(typeFilter),
                 getCourses(),
                 getSubjects({ page: 1, page_size: 100 }),
             ]);
@@ -55,7 +55,7 @@ function ChoosableSubjectsManagement() {
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [typeFilter]);
 
     useEffect(() => {
         loadAll();
@@ -80,7 +80,7 @@ function ChoosableSubjectsManagement() {
         return items.filter((item) => {
             if (allowedCourseIds.size > 0 && !allowedCourseIds.has(item.course_id)) return false;
             if (courseFilter && String(item.course_id) !== courseFilter) return false;
-            if (typeFilter !== 'all' && item.subject_type !== typeFilter) return false;
+            if (item.subject_type !== typeFilter) return false;
             return true;
         });
     }, [items, allowedCourseIds, courseFilter, typeFilter]);
@@ -92,7 +92,7 @@ function ChoosableSubjectsManagement() {
             } else {
                 await addChoosableSubject(payload);
             }
-            setItems(await getChoosableSubjectsList());
+            setItems(await getChoosableSubjectsList(typeFilter));
             setIsModalOpen(false);
             setEditingItem(null);
         } catch (err) {
@@ -105,7 +105,7 @@ function ChoosableSubjectsManagement() {
 
     const handleDelete = async (id: number) => {
         await deleteChoosableSubject(id);
-        setItems(await getChoosableSubjectsList());
+        setItems(await getChoosableSubjectsList(typeFilter));
         setIsModalOpen(false);
         setEditingItem(null);
     };
@@ -115,7 +115,9 @@ function ChoosableSubjectsManagement() {
             <div className="w-full max-w-[1100px] mx-auto flex flex-col gap-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-3xl font-bold text-primary">არჩევითი საგნების მართვა</h1>
+                        <h1 className="text-3xl font-bold text-primary">
+                            არჩევითი საგნების მართვა
+                        </h1>
                         <p className="text-sm text-gray-600 mt-1">
                             დააკლიკეთ საგანს რედაქტირებისთვის ან წაშლისთვის
                         </p>
@@ -137,7 +139,6 @@ function ChoosableSubjectsManagement() {
                     <div className="flex flex-wrap items-center gap-2">
                         {(
                             [
-                                { label: 'ყველა', value: 'all' },
                                 { label: 'პროფესიული', value: 'professional' },
                                 { label: 'თავისუფალი', value: 'free' },
                             ] as const
