@@ -417,7 +417,6 @@ function CoordinatorRequests() {
                                                 </section>
                                             )}
 
-                                            {/* Free Credit Subjects Section */}
                                             {student.freeSlots.length > 0 && (
                                                 <section className="flex flex-col gap-4">
                                                     {student.freeSlots.map((slot, idx) =>

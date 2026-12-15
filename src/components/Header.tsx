@@ -192,16 +192,6 @@ function Header() {
                         {isProgramHead && (
                             <div className="flex items-center gap-6 lg:gap-10">
                                 <Link
-                                    to="/subjects"
-                                    className={`text-background text-base lg:text-lg cursor-pointer ${
-                                        location.pathname === '/subjects'
-                                            ? 'underline underline-offset-8 font-bold'
-                                            : 'hover:underline font-medium'
-                                    }`}
-                                >
-                                    საგნები
-                                </Link>
-                                <Link
                                     to="/choosable-subjects"
                                     className={`text-background text-base lg:text-lg cursor-pointer ${
                                         location.pathname === '/choosable-subjects'
@@ -212,14 +202,14 @@ function Header() {
                                     არჩევითი საგნების მართვა
                                 </Link>
                                 <Link
-                                    to="/students"
+                                    to="/manager/courses"
                                     className={`text-background text-base lg:text-lg cursor-pointer ${
-                                        location.pathname === '/students'
+                                        location.pathname === '/manager/courses'
                                             ? 'underline underline-offset-8 font-bold'
                                             : 'hover:underline font-medium'
                                     }`}
                                 >
-                                    სტუდენტები
+                                    საგნების მიმოხილვა
                                 </Link>
                             </div>
                         )}

@@ -133,11 +133,21 @@ function CourseSubjects() {
     };
 
     const isCoordinator = user.role === 'coordinator';
+    const isManager = user.role === 'manager';
+    const hasAccess = isCoordinator || isManager;
 
     const controlledCourseIds = useMemo(() => {
-        const list = Array.isArray(user.course_ids) ? user.course_ids : [];
-        return new Set<number>(list.map(Number).filter((id) => !Number.isNaN(id) && id > 0));
-    }, [user.course_ids]);
+        const ids: number[] = [];
+
+        if (Array.isArray(user.course_ids)) {
+            ids.push(...user.course_ids.map(Number));
+        }
+        if (user.course_id !== undefined && user.course_id !== null) {
+            ids.push(Number(user.course_id));
+        }
+
+        return new Set<number>(ids.filter((id) => !Number.isNaN(id) && id > 0));
+    }, [user.course_ids, user.course_id]);
 
     useEffect(() => {
         let cancelled = false;
@@ -165,7 +175,7 @@ function CourseSubjects() {
             return collected;
         }
 
-        async function loadCoordinatorSubjects() {
+        async function loadManagedSubjects() {
             setIsLoading(true);
             setError(null);
 
@@ -190,19 +200,19 @@ function CourseSubjects() {
             }
         }
 
-        if (!isCoordinator) {
+        if (!hasAccess) {
             setIsLoading(false);
             return () => {
                 cancelled = true;
             };
         }
 
-        loadCoordinatorSubjects();
+        loadManagedSubjects();
 
         return () => {
             cancelled = true;
         };
-    }, [isCoordinator, retryCount]);
+    }, [hasAccess, retryCount]);
 
     // If the selected course is no longer in the controlled list, reset to "All"
     useEffect(() => {
@@ -224,8 +234,8 @@ function CourseSubjects() {
         return new Map<number, Faculty>(faculties.map((f) => [f.ID ?? f.id ?? 0, f]));
     }, [faculties]);
 
-    const coordinatorSubjects = useMemo(() => {
-        if (!isCoordinator || controlledCourseIds.size === 0) return [];
+    const managedSubjects = useMemo(() => {
+        if (!hasAccess || controlledCourseIds.size === 0) return [];
 
         return subjects.filter((subject) => {
             const courseId = Number(subject.course_id ?? subject.CourseID ?? 0);
@@ -237,16 +247,16 @@ function CourseSubjects() {
 
             return true;
         });
-    }, [isCoordinator, controlledCourseIds, subjects, selectedCourseId]);
+    }, [hasAccess, controlledCourseIds, subjects, selectedCourseId]);
 
-    const totalPages = Math.max(1, Math.ceil(coordinatorSubjects.length / PAGE_SIZE));
+    const totalPages = Math.max(1, Math.ceil(managedSubjects.length / PAGE_SIZE));
 
     const safePage = Math.min(currentPage, totalPages);
 
     const paginatedSubjects = useMemo(() => {
         const startIndex = (safePage - 1) * PAGE_SIZE;
-        return coordinatorSubjects.slice(startIndex, startIndex + PAGE_SIZE);
-    }, [coordinatorSubjects, safePage]);
+        return managedSubjects.slice(startIndex, startIndex + PAGE_SIZE);
+    }, [managedSubjects, safePage]);
 
     const editingSubjectId = editingSubject
         ? Number(editingSubject.id ?? editingSubject.ID ?? 0)
@@ -256,14 +266,14 @@ function CourseSubjects() {
         return courses.filter((c) => controlledCourseIds.has(Number(c.id ?? c.ID ?? 0)));
     }, [courses, controlledCourseIds]);
 
-    if (!isCoordinator) {
+    if (!hasAccess) {
         return (
             <main className="min-h-screen bg-background py-12 px-4 md:px-8">
                 <div className="max-w-[1240px] mx-auto flex flex-col items-center justify-center py-20 text-center gap-3">
                     <Icon icon="mdi:lock-outline" className="size-14 text-primary/70" />
                     <h1 className="text-3xl font-bold text-primary">საგნები</h1>
                     <p className="text-gray-600">
-                        ეს გვერდი ხელმისაწვდომია მხოლოდ კოორდინატორის როლით.
+                        ეს გვერდი ხელმისაწვდომია მხოლოდ კოორდინატორისა და მენეჯერის როლით.
                     </p>
                 </div>
             </main>
