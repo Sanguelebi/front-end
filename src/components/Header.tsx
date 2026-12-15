@@ -77,8 +77,14 @@ function Header() {
         <header className="bg-primary w-full shadow-md select-none">
             {/* Login page banner */}
             {isLoginPage ? (
-                <div className="w-full py-5 px-6 flex items-center justify-center">
-                    <div className="w-[85%] max-w-2xl mx-auto bg-background rounded-full px-8 py-3 flex items-center justify-center">
+                <div className="w-full py-5 px-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                    <Link
+                        to="/"
+                        className="justify-self-start text-background text-2xl lg:text-3xl font-semibold hover:opacity-95 transition-opacity"
+                    >
+                        Course Selection Platform
+                    </Link>
+                    <div className="justify-self-center w-full max-w-2xl bg-background rounded-full px-8 py-3 flex items-center justify-center">
                         <a
                             className="text-primary font-bold text-lg underline text-center leading-tight"
                             target="_blank"
@@ -88,6 +94,7 @@ function Header() {
                             Saint Andrew the First-Called Georgian University
                         </a>
                     </div>
+                    <div />
                 </div>
             ) : (
                 /* Authenticated / Main Header */
@@ -168,6 +175,16 @@ function Header() {
                                 >
                                     მოთხოვნები
                                 </Link>
+                                <Link
+                                    to="/choosable-subjects"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/choosable-subjects'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
+                                >
+                                    არჩევითი საგნების მართვა
+                                </Link>
                             </div>
                         )}
 
@@ -175,25 +192,45 @@ function Header() {
                         {isProgramHead && (
                             <div className="flex items-center gap-6 lg:gap-10">
                                 <Link
-                                    to="/courses"
-                                    className="text-background text-base lg:text-lg hover:underline cursor-pointer font-medium"
+                                    to="/choosable-subjects"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/choosable-subjects'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
                                 >
-                                    საგნები
+                                    არჩევითი საგნების მართვა
                                 </Link>
                                 <Link
-                                    to="/students"
-                                    className="text-background text-base lg:text-lg underline underline-offset-8 cursor-pointer font-bold"
+                                    to="/manager/courses"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/manager/courses'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
                                 >
-                                    სტუდენტები
+                                    საგნების მიმოხილვა
                                 </Link>
                             </div>
                         )}
 
                         {/* 4. ადმინი (Admin) - Figma Design 4 */}
                         {isAdmin && (
-                            <span className="text-background font-bold tracking-wider text-base lg:text-lg cursor-default">
-                                ADMIN MODE
-                            </span>
+                            <>
+                                <span className="text-background font-bold tracking-wider text-base lg:text-lg cursor-default">
+                                    ADMIN MODE
+                                </span>
+                                <Link
+                                    to="/admin/dashboard"
+                                    className={`text-background text-base lg:text-lg cursor-pointer ${
+                                        location.pathname === '/students'
+                                            ? 'underline underline-offset-8 font-bold'
+                                            : 'hover:underline font-medium'
+                                    }`}
+                                >
+                                    დეშბორდი
+                                </Link>
+                            </>
                         )}
 
                         {/* User Avatar & Menu */}

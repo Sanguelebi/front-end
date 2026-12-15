@@ -9,6 +9,8 @@ import ProtectedRoute from '@/components/ProtectedRoute.tsx';
 import { choosePlatformLoader } from './routeLoaders';
 import AdminDashboard from '@/pages/AdminDashboard';
 import CourseSubjects from '@/pages/CourseSubjects';
+import ManagerSubject from '@/pages/ManagerSubject';
+import ChoosableSubjectsManagement from '@/pages/ChoosableSubjectsManagement';
 
 export const router = createBrowserRouter([
     {
@@ -57,18 +59,18 @@ export const router = createBrowserRouter([
                 element: <CourseSubjects />,
             },
             {
-                path: '/courses',
+                path: '/choosable-subjects',
                 element: (
-                    <ProtectedRoute allowedRoles={['manager']}>
-                        <Dashboard />
+                    <ProtectedRoute allowedRoles={['coordinator', 'manager']}>
+                        <ChoosableSubjectsManagement />
                     </ProtectedRoute>
                 ),
             },
             {
-                path: '/students',
+                path: '/manager/courses',
                 element: (
                     <ProtectedRoute allowedRoles={['manager']}>
-                        <Dashboard />
+                        <ManagerSubject />
                     </ProtectedRoute>
                 ),
             },

@@ -1,12 +1,6 @@
 import { useMemo } from 'react';
 import { Icon } from '@iconify/react';
-
-export interface Faculty {
-    ID: number;
-    Name: string;
-    Description: string;
-    PhotoURL: string | null;
-}
+import type { Faculty } from '@/models/api';
 
 interface ImageCarouselProps {
     faculties: Faculty[];
@@ -20,6 +14,10 @@ interface CarouselCard {
 }
 
 const FALLBACK_IMAGES: Record<string, string> = {
+    'ბიზნესის, კომპიუტინგისა და სოციალურ მეცნიერებათა სკოლა':
+        'https://www.salesforce.com/blog/wp-content/uploads/sites/2/2024/12/Best-Practices-for-Maintaining-Government-Site-Reliability.png',
+    'ჰუმანიტარულ მეცნიერებათა და სამართლის სკოლა':
+        'https://i.pinimg.com/736x/c2/a4/a8/c2a4a847e0ba5bfe07aef970b752defe.jpg',
     'კომპიუტერული მეცნიერება და IT':
         'https://www.salesforce.com/blog/wp-content/uploads/sites/2/2024/12/Best-Practices-for-Maintaining-Government-Site-Reliability.png',
     'სოციალურ და პოლიტიკურ მეცნიერებათა ფაკულტეტი':
@@ -35,7 +33,6 @@ export default function ImageCarousel({
     selectedFacultyId,
     onFacultyChange,
 }: ImageCarouselProps) {
-    // 1. Construct the slides
     const slides: CarouselCard[] = useMemo(() => {
         const baseSlide: CarouselCard = {
             title: 'ყველა',
@@ -43,37 +40,45 @@ export default function ImageCarousel({
                 'https://connect-assets.prosple.com/cdn/ff/mPo4ez0v5hrH_fVdkUUvyGvXttXoYjo6krpOYKbTfmI/1567121991/public/styles/scale_890_no_upsize/public/2019-08/feature-article-how-to-study-effectively-at-uni-838x484-2019.png?itok=4yLjlYah',
         };
 
-        const dynamicSlides: CarouselCard[] = (faculties || []).map((fac) => ({
-            title: fac.Name,
-            photoURL: fac.PhotoURL || FALLBACK_IMAGES[fac.Name] || FALLBACK_IMAGES.default,
-        }));
+        const dynamicSlides: CarouselCard[] = (faculties || []).map((fac) => {
+            const resolvedName = fac.Name ?? fac.name ?? '';
+            const resolvedPhoto =
+                fac.PhotoURL ??
+                fac.photo_url ??
+                (resolvedName ? FALLBACK_IMAGES[resolvedName] : undefined) ??
+                FALLBACK_IMAGES.default;
+
+            return {
+                title: resolvedName,
+                photoURL: resolvedPhoto,
+            };
+        });
 
         return [baseSlide, ...dynamicSlides];
     }, [faculties]);
 
     if (slides.length === 0) return null;
 
-    // 2. Determine active index based on the selectedFacultyId
-    // Index 0 is always "All". Index 1 corresponds to faculties[0], etc.
     let activeIdx = 0;
     if (selectedFacultyId !== '') {
-        const foundIndex = faculties.findIndex((f) => String(f.ID) === selectedFacultyId);
+        const foundIndex = faculties.findIndex(
+            (f) => String(f.ID ?? f.id ?? '') === selectedFacultyId
+        );
         if (foundIndex !== -1) {
             activeIdx = foundIndex + 1;
         }
     }
 
-    // 3. Navigation triggers the parent's state change
     const prev = () => {
         const newIdx = activeIdx === 0 ? slides.length - 1 : activeIdx - 1;
         if (newIdx === 0) onFacultyChange('');
-        else onFacultyChange(String(faculties[newIdx - 1].ID));
+        else onFacultyChange(String(faculties[newIdx - 1].ID ?? faculties[newIdx - 1].id ?? ''));
     };
 
     const next = () => {
         const newIdx = activeIdx === slides.length - 1 ? 0 : activeIdx + 1;
         if (newIdx === 0) onFacultyChange('');
-        else onFacultyChange(String(faculties[newIdx - 1].ID));
+        else onFacultyChange(String(faculties[newIdx - 1].ID ?? faculties[newIdx - 1].id ?? ''));
     };
 
     return (
@@ -104,6 +109,7 @@ export default function ImageCarousel({
                 </div>
 
                 <button
+                    type="button"
                     onClick={prev}
                     aria-label="Previous slide"
                     className="absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-20 bg-black/35 hover:bg-black/55 text-white/80 hover:text-white w-9 md:w-11 h-16 md:h-20 rounded-xl backdrop-blur-xs transition flex items-center justify-center cursor-pointer"
@@ -112,6 +118,7 @@ export default function ImageCarousel({
                 </button>
 
                 <button
+                    type="button"
                     onClick={next}
                     aria-label="Next slide"
                     className="absolute right-3 md:right-6 top-1/2 -translate-y-1/2 z-20 bg-black/35 hover:bg-black/55 text-white/80 hover:text-white w-9 md:w-11 h-16 md:h-20 rounded-xl backdrop-blur-xs transition flex items-center justify-center cursor-pointer"
