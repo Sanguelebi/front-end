@@ -1,28 +1,32 @@
 import { Icon } from '@iconify/react';
 
-interface CourseCardProps {
+interface SubjectCardProps {
     title: string;
-    instructor: string;
-    category: string;
+    credits: number;
+    courseName?: string;
+    facultyName?: string;
     image: string;
     onClick?: () => void;
     className?: string;
 }
 
-function CourseCard({
+function SubjectCard({
     title,
-    instructor,
-    category,
+    credits,
+    courseName,
+    facultyName,
     image,
     onClick,
     className = '',
-}: CourseCardProps) {
+}: SubjectCardProps) {
+    const hierarchyLabel = [facultyName, courseName].filter(Boolean).join(' • ') || 'საგანი';
+
     return (
         <div
             className={`flex flex-col gap-2.5 cursor-pointer group w-full ${className}`}
             onClick={onClick}
         >
-            <div className="relative rounded-2xl overflow-hidden aspect-[4/3] w-full">
+            <div className="relative rounded-2xl overflow-hidden aspect-[4/3] w-full bg-gray-100">
                 <img
                     src={image}
                     alt={title}
@@ -36,14 +40,14 @@ function CourseCard({
                 </h3>
 
                 <div className="flex items-center gap-1.5 text-primary text-xs font-medium">
-                    <Icon icon="mdi:account" className="text-primary w-3.5 h-3.5 shrink-0" />
-                    <span>{instructor}</span>
+                    <Icon icon="mdi:school-outline" className="text-primary w-3.5 h-3.5 shrink-0" />
+                    <span>{credits} კრედიტი</span>
                 </div>
 
-                <span className="text-[#888] text-xs">{category}</span>
+                <span className="text-[#888] text-xs line-clamp-1">{hierarchyLabel}</span>
             </div>
         </div>
     );
 }
 
-export default CourseCard;
+export default SubjectCard;
