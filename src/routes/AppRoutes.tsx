@@ -65,18 +65,10 @@ export const router = createBrowserRouter([
                 ),
             },
             {
-                path: '/courses',
+                path: '/manager/courses',
                 element: (
                     <ProtectedRoute allowedRoles={['manager']}>
                         <ManagerSubject />
-                    </ProtectedRoute>
-                ),
-            },
-            {
-                path: '/students',
-                element: (
-                    <ProtectedRoute allowedRoles={['manager']}>
-                        <Dashboard />
                     </ProtectedRoute>
                 ),
             },
