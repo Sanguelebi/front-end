@@ -18,6 +18,8 @@ export const router = createBrowserRouter([
         // will all have that header and footer.
         path: '/',
         Component: Layout,
+        // Shown while the first loader is still running
+        HydrateFallback: () => null,
         children: [
             {
                 index: true,

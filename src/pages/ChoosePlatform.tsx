@@ -8,6 +8,8 @@ import SubjectCard from '@/components/SubjectCard';
 import MainModal from '@/components/MainModal';
 import SubjectItem from '@/components/SubjectItem';
 import { getStudentChoosableSubjects } from '@/services/subjectService';
+import { useLoaderData } from 'react-router-dom';
+import RegistrationClosed from '@/components/RegistrationClosed';
 import {
     addStudentPriority,
     deleteStudentPriority,
@@ -119,11 +121,12 @@ function getLecturerPhotoUrl(lecturer: LecturerInfo): string | null | undefined 
 }
 
 function ChoosePlatform() {
+    const { isOpen: isRegistrationOpen } = useLoaderData() as { isOpen: boolean };
     const [selectedType, setSelectedType] = useState<SubjectType>('free');
     const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<RawChoosableItem[]>([]);
     const [allowance, setAllowance] = useState<StudentSubjectAllowance | null>(null);
-    const [selectedLecturer, setSelectedLecturer] = useState<LecturerInfo | undefined>();
+    const [selectedLecturer, setSelectedLecturer] = useState<LecturerInfo | undefined>(undefined);
 
     const [addingSlotId, setAddingSlotId] = useState<number | null>(null);
     const [activeSubject, setActiveSubject] = useState<RawChoosableItem | null>(null);
@@ -179,8 +182,12 @@ function ChoosePlatform() {
     }, []);
 
     useEffect(() => {
+        if (!isRegistrationOpen) {
+            setIsLoading(false);
+            return;
+        }
         loadData(selectedType);
-    }, [selectedType, loadData]);
+    }, [isRegistrationOpen, selectedType, loadData]);
 
     const filteredPriorities = useMemo(
         () => priorities.filter((p) => p.subject_type === selectedType),
@@ -265,6 +272,11 @@ function ChoosePlatform() {
         return existing.length > 0 ? existing : [1];
     }, [allowance, selectedType, filteredPriorities]);
 
+    const activeGroups = useMemo(
+        () => (activeSubject ? unwrapGroups(activeSubject) : []),
+        [activeSubject]
+    );
+
     const slotTitlePrefix = selectedType === 'free' ? 'თავისუფალი არჩევანი' : 'პროფესიული არჩევანი';
     const categoryLabel = selectedType === 'free' ? 'თავისუფალი კრედიტი' : 'პროფესიული არჩევითი';
 
@@ -277,6 +289,7 @@ function ChoosePlatform() {
     const closeModals = () => {
         setAddingSlotId(null);
         setActiveSubject(null);
+        setSelectedLecturer(undefined);
         setModalError(null);
     };
 
@@ -320,10 +333,11 @@ function ChoosePlatform() {
         }
     };
 
-    const activeGroups = useMemo(
-        () => (activeSubject ? unwrapGroups(activeSubject) : []),
-        [activeSubject]
-    );
+    const isSubjectPickerOpen =
+        Boolean(isRegistrationOpen) && addingSlotId !== null && activeSubject === null;
+    const isGroupPickerOpen =
+        Boolean(isRegistrationOpen) && addingSlotId !== null && activeSubject !== null;
+    const isLecturerModalOpen = Boolean(isRegistrationOpen) && Boolean(selectedLecturer);
 
     return (
         <main className="bg-background min-h-screen pb-16">
@@ -336,88 +350,103 @@ function ChoosePlatform() {
             />
 
             <div className="w-full max-w-[1240px] mx-auto px-4 md:px-8 mt-10 flex flex-col gap-8">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h2 className="text-2xl md:text-3xl font-bold text-primary">
-                            ჩემი პრიორიტეტების სია — {categoryLabel}
-                        </h2>
-                        <p className="text-sm text-gray-600 mt-1">
-                            თითოეულ სლოტში შეგიძლიათ აირჩიოთ მაქსიმუმ {MAX_PRIORITIES_PER_SLOT}{' '}
-                            პრიორიტეტი
-                        </p>
-                    </div>
-                </div>
-
-                {isLoading ? (
-                    <div className="flex flex-col items-center justify-center py-16 gap-3 text-primary">
-                        <Icon icon="mdi:loading" className="size-12 animate-spin" />
-                        <p className="font-medium text-lg">პრიორიტეტები იტვირთება...</p>
-                    </div>
-                ) : error ? (
-                    <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
-                        <Icon icon="mdi:alert-circle-outline" className="size-14 text-red-600/80" />
-                        <p className="text-red-700 font-medium">{error}</p>
-                        <button
-                            type="button"
-                            onClick={() => loadData(selectedType)}
-                            className="px-5 py-2 rounded-full bg-primary text-white text-sm font-medium hover:opacity-90 cursor-pointer"
-                        >
-                            თავიდან ცდა
-                        </button>
-                    </div>
+                {!isRegistrationOpen ? (
+                    <RegistrationClosed />
                 ) : (
-                    <div className="flex flex-col justify-center items-center gap-8">
-                        {slotIds.map((slotId, index) => {
-                            const slotItems = filteredPriorities
-                                .filter((p) => p.slot_id === slotId)
-                                .sort((a, b) => a.priority - b.priority);
-                            const canAdd = slotItems.length < MAX_PRIORITIES_PER_SLOT;
-                            const slotLabel = `${slotTitlePrefix} #${index + 1}`;
+                    <>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h2 className="text-2xl md:text-3xl font-bold text-primary">
+                                    ჩემი პრიორიტეტების სია — {categoryLabel}
+                                </h2>
+                                <p className="text-sm text-gray-600 mt-1">
+                                    თითოეულ სლოტში შეგიძლიათ აირჩიოთ მაქსიმუმ{' '}
+                                    {MAX_PRIORITIES_PER_SLOT} პრიორიტეტი
+                                </p>
+                            </div>
+                        </div>
 
-                            return (
-                                <section
-                                    key={slotId}
-                                    className="flex w-full flex-col items-center gap-3"
+                        {isLoading ? (
+                            <div className="flex flex-col items-center justify-center py-16 gap-3 text-primary">
+                                <Icon icon="mdi:loading" className="size-12 animate-spin" />
+                                <p className="font-medium text-lg">პრიორიტეტები იტვირთება...</p>
+                            </div>
+                        ) : error ? (
+                            <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
+                                <Icon
+                                    icon="mdi:alert-circle-outline"
+                                    className="size-14 text-red-600/80"
+                                />
+                                <p className="text-red-700 font-medium">{error}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => loadData(selectedType)}
+                                    className="px-5 py-2 rounded-full bg-primary text-white text-sm font-medium hover:opacity-90 cursor-pointer"
                                 >
-                                    <h3 className="text-xl font-bold text-primary">{slotLabel}</h3>
+                                    თავიდან ცდა
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col justify-center items-center gap-8">
+                                {slotIds.map((slotId, index) => {
+                                    const slotItems = filteredPriorities
+                                        .filter((p) => p.slot_id === slotId)
+                                        .sort((a, b) => a.priority - b.priority);
+                                    const canAdd = slotItems.length < MAX_PRIORITIES_PER_SLOT;
+                                    const slotLabel = `${slotTitlePrefix} #${index + 1}`;
 
-                                    <ChooseSubjectsWrapper>
-                                        {slotItems.map((item, itemIndex) => {
-                                            const info = groupLookup.get(item.subject_group_id);
-                                            const subjectName = info
-                                                ? getSubjectName(info.subject)
-                                                : `საგნის ჯგუფი #${item.subject_group_id}`;
-                                            const groupNo = info
-                                                ? getGroupNo(info.group)
-                                                : item.subject_group_id;
+                                    return (
+                                        <section
+                                            key={slotId}
+                                            className="flex w-full flex-col items-center gap-3"
+                                        >
+                                            <h3 className="text-xl font-bold text-primary">
+                                                {slotLabel}
+                                            </h3>
 
-                                            return (
-                                                <SubjectItem
-                                                    key={item.id}
-                                                    index={itemIndex + 1}
-                                                    subject={subjectName}
-                                                    group={groupNo}
-                                                    onDelete={() => handleDeletePriority(item.id)}
+                                            <ChooseSubjectsWrapper>
+                                                {slotItems.map((item, itemIndex) => {
+                                                    const info = groupLookup.get(
+                                                        item.subject_group_id
+                                                    );
+                                                    const subjectName = info
+                                                        ? getSubjectName(info.subject)
+                                                        : `საგნის ჯგუფი #${item.subject_group_id}`;
+                                                    const groupNo = info
+                                                        ? getGroupNo(info.group)
+                                                        : item.subject_group_id;
+
+                                                    return (
+                                                        <SubjectItem
+                                                            key={item.id}
+                                                            index={itemIndex + 1}
+                                                            subject={subjectName}
+                                                            group={groupNo}
+                                                            onDelete={() =>
+                                                                handleDeletePriority(item.id)
+                                                            }
+                                                        />
+                                                    );
+                                                })}
+
+                                                <ChooseSubjectButton
+                                                    hide={!canAdd}
+                                                    onClick={() => openAddModal(slotId)}
                                                 />
-                                            );
-                                        })}
-
-                                        <ChooseSubjectButton
-                                            hide={!canAdd}
-                                            onClick={() => openAddModal(slotId)}
-                                        />
-                                    </ChooseSubjectsWrapper>
-                                </section>
-                            );
-                        })}
-                    </div>
+                                            </ChooseSubjectsWrapper>
+                                        </section>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
 
             {/* Modal 1: Choosable Subject Cards */}
             <MainModal
                 title={`აირჩიე საგანი (${slotTitlePrefix} #${addingSlotId !== null ? slotIds.indexOf(addingSlotId) + 1 : ''})`}
-                isOpen={addingSlotId !== null && activeSubject === null}
+                isOpen={isSubjectPickerOpen}
                 onClose={closeModals}
                 child={
                     availableChoosableSubjects.length > 0 ? (
@@ -463,7 +492,7 @@ function ChoosePlatform() {
                         ? getSubjectName(unwrapSubject(activeSubject)) || 'აირჩიე ჯგუფი'
                         : 'აირჩიე ჯგუფი'
                 }
-                isOpen={addingSlotId !== null && activeSubject !== null}
+                isOpen={isGroupPickerOpen}
                 onClose={closeModals}
                 child={
                     <div className="flex flex-col gap-4">
@@ -550,14 +579,14 @@ function ChoosePlatform() {
                 }
             />
 
-            {/* 4. Lecturer Modal */}
+            {/* 3. Lecturer Modal */}
             <MainModal
                 title={
                     selectedLecturer
                         ? `${getLecturerFirstName(selectedLecturer)} ${getLecturerLastName(selectedLecturer)}`.trim()
                         : 'ლექტორის ინფორმაცია'
                 }
-                isOpen={!!selectedLecturer}
+                isOpen={isLecturerModalOpen}
                 onClose={() => setSelectedLecturer(undefined)}
                 child={
                     selectedLecturer && (

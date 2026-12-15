@@ -259,3 +259,14 @@ export interface GetSubjectStudentOverviewResponse {
     message: string;
     overview: SubjectStudentOverviewResponse[];
 }
+
+export interface RegistrationPeriod {
+    id: number;
+    from: string;
+    to: string;
+}
+
+export interface GetActiveRegistrationResponse {
+    message: string;
+    data: RegistrationPeriod;
+}
