@@ -1,27 +1,48 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
-import type { Faculty, Role, User } from '@/models/api';
+import type { Course, Role, User } from '@/models/api';
 
 interface AdminUserDropdownProps {
     role: Role;
     title: string;
     users: User[];
-    faculties: Faculty[];
+    courses: Course[];
     onAdd?: () => void;
+    onSelectUser?: (user: User) => void;
 }
 
-function AdminUserDropdown({ role, title, users, faculties, onAdd }: AdminUserDropdownProps) {
+function AdminUserDropdown({
+    role,
+    title,
+    users,
+    courses,
+    onAdd,
+    onSelectUser,
+}: AdminUserDropdownProps) {
     const [isOpen, setIsOpen] = useState(false);
 
     const filteredUsers = users.filter((user) => user.role === role);
 
-    const getFacultyName = (facultyId: number | null) =>
-        faculties.find((faculty) => faculty.ID === facultyId)?.Name ?? '';
+    const getCourseLabel = (user: User): string => {
+        if (user.role === 'admin') return 'სისტემის ადმინისტრატორი';
+        if (user.role === 'coordinator' && user.course_ids && user.course_ids.length > 0) {
+            const names = user.course_ids
+                .map((cid) => courses.find((c) => c.id === cid)?.name)
+                .filter(Boolean);
+            return names.length > 0 ? names.join(', ') : `კურსები: ${user.course_ids.join(', ')}`;
+        }
+        if (user.course_id) {
+            return courses.find((c) => c.id === user.course_id)?.name ?? `კურსი #${user.course_id}`;
+        }
+        return user.email;
+    };
 
     return (
         <div className="w-full border-b border-solid border-primary/40">
             <div className="flex items-center justify-between py-2 text-primary">
-                <span className="text-lg font-bold md:text-2xl">{title}</span>
+                <span className="text-lg font-bold md:text-2xl">
+                    {title} ({filteredUsers.length})
+                </span>
                 <div className="flex items-center gap-4">
                     <button
                         type="button"
@@ -52,15 +73,17 @@ function AdminUserDropdown({ role, title, users, faculties, onAdd }: AdminUserDr
                         <p className="text-primary">მომხმარებლები ვერ მოიძებნა</p>
                     )}
                     {filteredUsers.map((user) => (
-                        <div
+                        <button
                             key={user.id}
-                            className="w-full max-w-[28rem] rounded-2xl bg-primary px-3 py-1 text-center text-background"
+                            type="button"
+                            onClick={() => onSelectUser?.(user)}
+                            className="w-full max-w-[28rem] rounded-2xl bg-primary px-4 py-2 text-center text-background transition hover:opacity-90 active:scale-[0.99] cursor-pointer"
                         >
                             <p className="text-lg font-bold">
                                 {user.first_name} {user.last_name}
                             </p>
-                            <p className="text-base">{getFacultyName(user.faculty_id)}</p>
-                        </div>
+                            <p className="text-sm opacity-90">{getCourseLabel(user)}</p>
+                        </button>
                     ))}
                 </div>
             )}

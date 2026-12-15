@@ -3,7 +3,6 @@ import type {
     ChoosableSubjectResponse,
     Course,
     Faculty,
-    GetChoosableSubjectsResponse,
     GetCoursesResponse,
     GetFacultiesResponse,
     GetSubjectsParams,
