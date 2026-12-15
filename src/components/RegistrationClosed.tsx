@@ -1,6 +1,6 @@
 function RegistrationClosed() {
     return (
-        <div className="min-h-[65vh] flex flex-col items-center justify-center px-4 py-20 text-center">
+        <div className="min-h-[10vh] flex flex-col items-center justify-center px-4 py-20 text-center">
             <svg
                 xmlns="http://www.w3.org/2000/svg"
                 className="h-24 w-24 text-primary"

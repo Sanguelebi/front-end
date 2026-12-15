@@ -9,22 +9,22 @@ export interface RegistrationPeriodLoaderData {
     isRegistrationOpen: boolean;
 }
 
-export async function registrationPeriodLoader(): Promise<RegistrationPeriodLoaderData | Response> {
+export async function registrationPeriodLoader(): Promise<{ isOpen: boolean } | Response> {
     // Only students are restricted by the registration period
     if (store.getState().user.role !== 'student') {
-        return { isRegistrationOpen: true };
+        return { isOpen: true };
     }
 
     try {
         const period = await getRegistrationPeriod();
-        return { isRegistrationOpen: Boolean(period) };
+        return { isOpen: Boolean(period) };
     } catch (error) {
         // Session expired
         if (axios.isAxiosError(error) && error.response?.status === 401) {
             store.dispatch(clearUser());
             return redirect('/login');
         }
-        return { isRegistrationOpen: false };
+        return { isOpen: false };
     }
 }
 
