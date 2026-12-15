@@ -91,7 +91,9 @@ export interface LoginUser {
     first_name: string;
     last_name: string;
     photo_url: string;
-    student_status?: StudentStatus;
+    course_id?: number | null;
+    course_ids?: number[];
+    student_status?: StudentStatus | null;
 }
 
 export interface LoginResponse {
@@ -99,18 +101,11 @@ export interface LoginResponse {
     user: LoginUser;
 }
 
-export interface User {
-    id: number;
-    email: string;
-    role: Role;
-    first_name: string;
-    last_name: string;
-    gender: Gender;
-    personal_no: string;
-    phone_number: string;
-    photo_url: string;
-    student_status: StudentStatus | null;
-    faculty_id: number | null;
+export interface User extends LoginUser {
+    gender?: Gender;
+    personal_no?: string;
+    phone_number?: string;
+    faculty_id?: number | null;
 }
 
 export interface RegisterUserRequest {
