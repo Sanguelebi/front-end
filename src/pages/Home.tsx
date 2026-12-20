@@ -8,6 +8,7 @@ import { Icon } from '@iconify/react';
 import { getFaculties, getStudentChoosableSubjects, getSubjects } from '@/services/subjectService';
 import type { Faculty, Subject, SubjectType } from '@/models/api';
 import type { RootState } from '@/store/store';
+import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 9;
 
@@ -28,10 +29,10 @@ function Home() {
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<Subject[]>([]);
     const [page, setPage] = useState<number>(1);
-    const [hasMore, setHasMore] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Debounce search input to avoid excessive API calls
     useEffect(() => {
@@ -81,8 +82,8 @@ function Home() {
                 .then((items) => {
                     if (cancelled) return;
                     setChoosableSubjects(items.map((item) => item.subjectData));
-                    setHasMore(false);
                 })
+
                 .catch(() => {
                     if (cancelled) return;
                     setError('კატეგორიის მიხედვით საგნების ჩატვირთვა ვერ მოხერხდა.');
@@ -109,22 +110,32 @@ function Home() {
             faculty: selectedFacultyId || undefined,
             page,
             page_size: PAGE_SIZE,
-        })
-            .then((data) => {
-                if (cancelled) return;
-                const incoming = data.subjects ?? [];
-                setSubjects((prev) => (isFirstPage ? incoming : [...prev, ...incoming]));
-                setHasMore(Boolean(data.has_more));
-            })
-            .catch(() => {
-                if (cancelled) return;
-                setError('საგნების ჩატვირთვა ვერ მოხერხდა. შეამოწმეთ სერვერთან კავშირი.');
-            })
-            .finally(() => {
-                if (cancelled) return;
-                setIsLoading(false);
-                setIsLoadingMore(false);
-            });
+        }).then((data) => {
+            if (cancelled) return;
+            const incoming = data.subjects ?? [];
+            setSubjects(incoming);
+
+            const responseData = data as {
+                total_pages?: number;
+                totalPages?: number;
+                total?: number;
+            };
+
+            const rawTotalPages =
+                responseData.total_pages ??
+                responseData.totalPages ??
+                (typeof responseData.total === 'number'
+                    ? Math.max(1, Math.ceil(responseData.total / PAGE_SIZE))
+                    : undefined);
+
+            setTotalPages(
+                typeof rawTotalPages === 'number'
+                    ? Math.max(1, rawTotalPages)
+                    : incoming.length < PAGE_SIZE
+                      ? page
+                      : page + 1
+            );
+        });
 
         return () => {
             cancelled = true;
@@ -255,15 +266,16 @@ function Home() {
                             })}
                         </div>
 
-                        {!activeCategory && hasMore && (
-                            <button
-                                type="button"
+                        {!activeCategory && totalPages > 1 && (
+                            <Pagination
+                                currentPage={page}
+                                totalPages={totalPages}
                                 disabled={isLoadingMore}
-                                onClick={() => setPage((prev) => prev + 1)}
-                                className="px-8 py-2.5 rounded-full bg-primary text-white font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
-                            >
-                                {isLoadingMore ? 'იტვირთება...' : 'მეტის ჩვენება'}
-                            </button>
+                                onPageChange={(nextPage) => {
+                                    setPage(nextPage);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                            />
                         )}
                     </div>
                 ) : (
