@@ -7,16 +7,34 @@ import { store } from '@/store/store';
 
 export interface RegistrationPeriodLoaderData {
     isRegistrationOpen: boolean;
+    status?: string;
+    startsAt?: string | null;
 }
 
 export async function registrationPeriodLoader(): Promise<RegistrationPeriodLoaderData | Response> {
     // Only students are restricted by the registration period
     if (store.getState().user.role !== 'student') {
-        return { isRegistrationOpen: true };
+        return { isRegistrationOpen: true, status: 'OPEN', startsAt: null };
     }
 
     try {
         const period = await getRegistrationPeriod();
+
+        // თუ ბექენდი ობიექტს აბრუნებს (მაგ. { isOpen, status, startsAt } ან { startDate })
+        if (period && typeof period === 'object') {
+            const data = period as unknown as Record<string, unknown>;
+            return {
+                isRegistrationOpen: Boolean(data.isOpen ?? data.isRegistrationOpen ?? true),
+                status: typeof data.status === 'string' ? data.status : undefined,
+                startsAt:
+                    typeof data.startsAt === 'string'
+                        ? data.startsAt
+                        : typeof data.startDate === 'string'
+                          ? data.startDate
+                          : null,
+            };
+        }
+
         return { isRegistrationOpen: Boolean(period) };
     } catch (error) {
         // Session expired
@@ -24,7 +42,7 @@ export async function registrationPeriodLoader(): Promise<RegistrationPeriodLoad
             store.dispatch(clearUser());
             return redirect('/login');
         }
-        return { isRegistrationOpen: false };
+        return { isRegistrationOpen: false, status: 'CLOSED', startsAt: null };
     }
 }
 
