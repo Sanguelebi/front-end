@@ -110,32 +110,43 @@ function Home() {
             faculty: selectedFacultyId || undefined,
             page,
             page_size: PAGE_SIZE,
-        }).then((data) => {
-            if (cancelled) return;
-            const incoming = data.subjects ?? [];
-            setSubjects(incoming);
+        })
+            .then((data) => {
+                if (cancelled) return;
+                const incoming = data.subjects ?? [];
+                setSubjects(incoming);
 
-            const responseData = data as {
-                total_pages?: number;
-                totalPages?: number;
-                total?: number;
-            };
+                const responseData = data as {
+                    total_pages?: number;
+                    totalPages?: number;
+                    total?: number;
+                };
 
-            const rawTotalPages =
-                responseData.total_pages ??
-                responseData.totalPages ??
-                (typeof responseData.total === 'number'
-                    ? Math.max(1, Math.ceil(responseData.total / PAGE_SIZE))
-                    : undefined);
+                const rawTotalPages =
+                    responseData.total_pages ??
+                    responseData.totalPages ??
+                    (typeof responseData.total === 'number'
+                        ? Math.max(1, Math.ceil(responseData.total / PAGE_SIZE))
+                        : undefined);
 
-            setTotalPages(
-                typeof rawTotalPages === 'number'
-                    ? Math.max(1, rawTotalPages)
-                    : incoming.length < PAGE_SIZE
-                      ? page
-                      : page + 1
-            );
-        });
+                setTotalPages(
+                    typeof rawTotalPages === 'number'
+                        ? Math.max(1, rawTotalPages)
+                        : incoming.length < PAGE_SIZE
+                          ? page
+                          : page + 1
+                );
+            })
+            .catch(() => {
+                if (cancelled) return;
+                setError('საგნების ჩატვირთვა ვერ მოხერხდა.');
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsLoading(false);
+                    setIsLoadingMore(false);
+                }
+            });
 
         return () => {
             cancelled = true;
