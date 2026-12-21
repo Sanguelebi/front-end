@@ -207,12 +207,12 @@ function Home() {
                     />
                 </div>
 
-                <div className="w-full sm:w-72 shrink-0">
+                <div className="relative w-full sm:w-72 shrink-0">
                     <select
                         aria-label="პროგრამის ფილტრი"
                         value={selectedCourseId}
                         onChange={(e) => handleCourseChange(e.target.value)}
-                        className="w-full h-11 rounded-xl border border-gray-300 bg-white px-3.5 text-sm text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                        className="w-full h-11 appearance-none rounded-full border border-[#d8b49c] bg-[#faebd7] pl-4 pr-10 text-sm font-medium text-[#2b211b] shadow-sm transition-colors hover:bg-[#f5dec2] focus:outline-none focus:ring-2 focus:ring-[#b86b43]/50 focus:border-[#b86b43] cursor-pointer truncate"
                     >
                         <option value="">ყველა პროგრამა</option>
                         {filteredCourses.map((course) => {
@@ -225,6 +225,19 @@ function Home() {
                             );
                         })}
                     </select>
+
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5c3d2e]"
+                    >
+                        <path
+                            fillRule="evenodd"
+                            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                            clipRule="evenodd"
+                        />
+                    </svg>
                 </div>
             </div>
 
