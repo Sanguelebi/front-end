@@ -40,11 +40,6 @@ const DAY_NAMES: Record<number, string> = {
 
 const MAX_PRIORITIES_PER_SLOT = 3;
 
-type RawChoosableItem = ChoosableSubjectResponse & {
-    subject_data?: Subject;
-    subject_groups?: SubjectGroup[];
-};
-
 type LecturerInfo = Lecturer & {
     FirstName?: string;
     LastName?: string;
@@ -52,58 +47,138 @@ type LecturerInfo = Lecturer & {
     PhotoUrl?: string | null;
 };
 
-function unwrapSubject(item: RawChoosableItem): Subject | undefined {
+type RawSubjectInfo = Omit<Subject, 'description' | 'syllabus_pdf_url'> & {
+    description?: string | null;
+    Description?: string | null;
+    syllabus_pdf_url?: string | null;
+    SyllabusPdfURL?: string | null;
+    syllabusPdfUrl?: string | null;
+    SyllabusPdfUrl?: string | null;
+};
+
+type RawSubjectGroupSession = {
+    id?: number;
+    ID?: number;
+    subject_group_id?: number;
+    SubjectGroupId?: number;
+    SubjectGroupID?: number;
+    day?: number;
+    Day?: number;
+    from?: string;
+    From?: string;
+    to?: string;
+    To?: string;
+    lecture_type?: string;
+    LectureType?: string;
+    lecturer?: LecturerInfo;
+    Lecturer?: LecturerInfo;
+};
+
+type RawSubjectGroup = Omit<SubjectGroup, 'day' | 'from' | 'to' | 'lecture_type' | 'lecturer'> & {
+    id?: number;
+    ID?: number;
+    group_no?: number;
+    GroupNo?: number;
+    max_student?: number;
+    MaxStudent?: number;
+    sessions?: RawSubjectGroupSession[];
+    Sessions?: RawSubjectGroupSession[];
+    subject_group_sessions?: RawSubjectGroupSession[];
+    SubjectGroupSessions?: RawSubjectGroupSession[];
+};
+
+type RawChoosableItem = Omit<
+    ChoosableSubjectResponse,
+    'subject_data' | 'subjectData' | 'subject_groups' | 'subjectGroups'
+> & {
+    subject_data?: RawSubjectInfo;
+    subjectData?: RawSubjectInfo;
+    subject_groups?: RawSubjectGroup[];
+    subjectGroups?: RawSubjectGroup[];
+};
+
+function unwrapSubject(item: RawChoosableItem): RawSubjectInfo | undefined {
     return item.subject_data ?? item.subjectData;
 }
 
-function unwrapGroups(item: RawChoosableItem): SubjectGroup[] {
+function unwrapGroups(item: RawChoosableItem): RawSubjectGroup[] {
     const raw = item.subject_groups ?? item.subjectGroups;
     return Array.isArray(raw) ? raw : [];
 }
 
-function getSubjectId(subject: Subject | undefined): number {
+function getSubjectId(subject: RawSubjectInfo | undefined): number {
     return subject?.id ?? subject?.ID ?? 0;
 }
 
-function getSubjectName(subject: Subject | undefined): string {
+function getSubjectName(subject: RawSubjectInfo | undefined): string {
     return subject?.name ?? subject?.Name ?? '';
 }
 
-function getSubjectCredit(subject: Subject | undefined): number {
+function getSubjectCredit(subject: RawSubjectInfo | undefined): number {
     return subject?.credit ?? subject?.Credit ?? 0;
 }
 
-function getGroupId(group: SubjectGroup): number {
-    return group.id ?? (group as unknown as { ID?: number }).ID ?? 0;
+function getSubjectDescription(subject: RawSubjectInfo | undefined): string {
+    const raw = subject?.description ?? subject?.Description;
+    return typeof raw === 'string' ? raw.trim() : '';
 }
 
-function getGroupNo(group: SubjectGroup): number {
-    return group.group_no ?? (group as unknown as { GroupNo?: number }).GroupNo ?? 0;
+function getSubjectSyllabusUrl(subject: RawSubjectInfo | undefined): string | null {
+    const raw =
+        subject?.syllabus_pdf_url ??
+        subject?.SyllabusPdfURL ??
+        subject?.syllabusPdfUrl ??
+        subject?.SyllabusPdfUrl;
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    return trimmed ? trimmed : null;
 }
 
-function getGroupDay(group: SubjectGroup): number {
-    return group.day ?? (group as unknown as { Day?: number }).Day ?? 0;
+function getGroupId(group: RawSubjectGroup): number {
+    return group.id ?? group.ID ?? 0;
 }
 
-function getGroupFrom(group: SubjectGroup): string {
-    return group.from ?? (group as unknown as { From?: string }).From ?? '';
+function getGroupNo(group: RawSubjectGroup): number {
+    return group.group_no ?? group.GroupNo ?? 0;
 }
 
-function getGroupTo(group: SubjectGroup): string {
-    return group.to ?? (group as unknown as { To?: string }).To ?? '';
+function getGroupMaxStudent(group: RawSubjectGroup): number {
+    return group.max_student ?? group.MaxStudent ?? 0;
 }
 
-function getGroupLectureType(group: SubjectGroup): string {
-    return (
-        group.lecture_type ??
-        (group as unknown as { LectureType?: string }).LectureType ??
-        'lecture'
-    );
+function getSessionDay(session: RawSubjectGroupSession): number {
+    return session.day ?? session.Day ?? 0;
 }
 
-function getGroupLecturer(group: SubjectGroup): LecturerInfo | undefined {
-    const raw = group.lecturer ?? (group as unknown as { Lecturer?: LecturerInfo }).Lecturer;
-    return raw as LecturerInfo | undefined;
+function getSessionFrom(session: RawSubjectGroupSession): string {
+    return session.from ?? session.From ?? '';
+}
+
+function getSessionTo(session: RawSubjectGroupSession): string {
+    return session.to ?? session.To ?? '';
+}
+
+function getSessionLectureType(session: RawSubjectGroupSession): string {
+    return session.lecture_type ?? session.LectureType ?? 'lecture';
+}
+
+function getSessionLecturer(session: RawSubjectGroupSession): LecturerInfo | undefined {
+    return session.lecturer ?? session.Lecturer;
+}
+
+function unwrapSessions(group: RawSubjectGroup): RawSubjectGroupSession[] {
+    const raw =
+        group.sessions ??
+        group.Sessions ??
+        group.subject_group_sessions ??
+        group.SubjectGroupSessions;
+    if (!Array.isArray(raw)) return [];
+
+    return [...raw].sort((a, b) => {
+        const dayDiff = getSessionDay(a) - getSessionDay(b);
+        if (dayDiff !== 0) return dayDiff;
+        return getSessionFrom(a).localeCompare(getSessionFrom(b));
+    });
 }
 
 function getLecturerFirstName(lecturer: LecturerInfo): string {
@@ -138,7 +213,7 @@ function ChoosePlatform() {
     const [addingSlotId, setAddingSlotId] = useState<number | null>(null);
     const [activeSubject, setActiveSubject] = useState<RawChoosableItem | null>(null);
     const [modalError, setModalError] = useState<string | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [submittingGroupId, setSubmittingGroupId] = useState<number | null>(null);
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
     const [error, setError] = useState<string | null>(null);
@@ -205,9 +280,8 @@ function ChoosePlatform() {
         const map = new Map<
             number,
             {
-                subject: Subject | undefined;
-                group: SubjectGroup;
-                lecturer: LecturerInfo | undefined;
+                subject: RawSubjectInfo | undefined;
+                group: RawSubjectGroup;
             }
         >();
 
@@ -219,7 +293,6 @@ function ChoosePlatform() {
                     map.set(gid, {
                         subject: subj,
                         group,
-                        lecturer: getGroupLecturer(group),
                     });
                 }
             }
@@ -279,10 +352,14 @@ function ChoosePlatform() {
         return existing.length > 0 ? existing : [1];
     }, [allowance, selectedType, filteredPriorities]);
 
-    const activeGroups = useMemo(
-        () => (activeSubject ? unwrapGroups(activeSubject) : []),
-        [activeSubject]
-    );
+    const activeSubjectData = activeSubject ? unwrapSubject(activeSubject) : undefined;
+    const activeSubjectDescription = getSubjectDescription(activeSubjectData);
+    const activeSubjectSyllabusUrl = getSubjectSyllabusUrl(activeSubjectData);
+
+    const activeGroups = useMemo(() => {
+        if (!activeSubject) return [];
+        return [...unwrapGroups(activeSubject)].sort((a, b) => getGroupNo(a) - getGroupNo(b));
+    }, [activeSubject]);
 
     const slotTitlePrefix = selectedType === 'free' ? 'თავისუფალი არჩევანი' : 'პროფესიული არჩევანი';
     const categoryLabel = selectedType === 'free' ? 'თავისუფალი კრედიტი' : 'პროფესიული არჩევითი';
@@ -301,9 +378,9 @@ function ChoosePlatform() {
     };
 
     const handleSelectGroup = async (groupId: number) => {
-        if (addingSlotId === null) return;
+        if (addingSlotId === null || submittingGroupId !== null) return;
         setModalError(null);
-        setIsSubmitting(true);
+        setSubmittingGroupId(groupId);
 
         try {
             await addStudentPriority({
@@ -322,7 +399,7 @@ function ChoosePlatform() {
                 setModalError('პრიორიტეტის დამატება ვერ მოხერხდა.');
             }
         } finally {
-            setIsSubmitting(false);
+            setSubmittingGroupId(null);
         }
     };
 
@@ -502,28 +579,58 @@ function ChoosePlatform() {
                 }
             />
 
-            {/* Modal 2: Groups for Selected Subject */}
+            {/* Modal 2: Groups & Sessions for Selected Subject */}
             <MainModal
                 title={
-                    activeSubject
-                        ? getSubjectName(unwrapSubject(activeSubject)) || 'აირჩიე ჯგუფი'
+                    activeSubjectData
+                        ? getSubjectName(activeSubjectData) || 'აირჩიე ჯგუფი'
                         : 'აირჩიე ჯგუფი'
                 }
                 isOpen={isGroupPickerOpen}
                 onClose={closeModals}
                 child={
-                    <div className="flex flex-col gap-4">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setModalError(null);
-                                setActiveSubject(null);
-                            }}
-                            className="self-start flex items-center gap-1 text-primary font-semibold hover:underline cursor-pointer text-sm"
-                        >
-                            <Icon icon="mdi:arrow-left" className="size-4" />
-                            საგნებზე დაბრუნება
-                        </button>
+                    <div className="flex flex-col gap-3.5">
+                        {/* Back Link, Syllabus Pill & Description */}
+                        <div className="flex flex-col gap-2.5 border-b border-dashed border-[#9c784e]/40 pb-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setModalError(null);
+                                        setActiveSubject(null);
+                                    }}
+                                    className="flex items-center gap-1 text-primary font-semibold hover:underline cursor-pointer text-sm shrink-0"
+                                >
+                                    <Icon icon="mdi:arrow-left" className="size-4" />
+                                    საგნებზე დაბრუნება
+                                </button>
+
+                                {activeSubjectSyllabusUrl ? (
+                                    <a
+                                        href={activeSubjectSyllabusUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1 text-xs font-semibold text-primary hover:bg-primary hover:text-white transition-colors shrink-0"
+                                    >
+                                        <Icon icon="mdi:file-pdf-box" className="size-4 shrink-0" />
+                                        სილაბუსის ნახვა
+                                    </a>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#9c784e]/50 bg-[#FDEACC]/70 px-3.5 py-1 text-xs font-medium leading-snug text-[#3a2010]/70 w-fit">
+                                        <Icon
+                                            icon="mdi:file-remove-outline"
+                                            className="size-3.5 shrink-0"
+                                        />
+                                        სილაბუსი ხელმისაწვდომი არ არის
+                                    </span>
+                                )}
+                            </div>
+
+                            <p className="text-sm leading-relaxed whitespace-pre-line text-[#3a2010]/85">
+                                {activeSubjectDescription ||
+                                    'ამ სასწავლო კურსის დეტალური აღწერა ჯერ არ არის დამატებული.'}
+                            </p>
+                        </div>
 
                         {modalError && (
                             <div className="bg-red-100 border border-red-400 text-red-800 px-4 py-2.5 rounded-xl text-sm font-medium">
@@ -535,55 +642,107 @@ function ChoosePlatform() {
                             activeGroups.map((group) => {
                                 const groupId = getGroupId(group);
                                 const groupNo = getGroupNo(group);
-                                const day = getGroupDay(group);
-                                const from = getGroupFrom(group);
-                                const to = getGroupTo(group);
-                                const lectureType = getGroupLectureType(group);
-                                const lecturer = getGroupLecturer(group);
-
-                                const lecturerName = lecturer
-                                    ? `${getLecturerFirstName(lecturer)} ${getLecturerLastName(lecturer)}`.trim()
-                                    : 'ლექტორი მითითებული არ არის';
-                                const dayName = DAY_NAMES[day] ?? `დღე ${day}`;
-                                const lectureTypeLabel =
-                                    lectureType === 'seminar' ? 'სემინარი' : 'ლექცია';
+                                const maxStudent = getGroupMaxStudent(group);
+                                const sessions = unwrapSessions(group);
                                 const alreadyChosen = chosenGroupIds.has(groupId);
+                                const isThisSubmitting = submittingGroupId === groupId;
 
                                 return (
                                     <div
                                         key={groupId}
-                                        className="flex flex-col text-center sm:flex-row sm:items-center justify-between gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-6 py-4 shadow-sm"
+                                        className="flex flex-col gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-5 py-4 shadow-sm"
                                     >
-                                        <div className="flex flex-col gap-0.5">
-                                            <span className="font-bold text-lg text-[#3a2010]">
-                                                ჯგუფი #{groupNo} ({lectureTypeLabel})
-                                            </span>
-                                            <span className="text-sm text-[#3a2010]/80">
-                                                {dayName} · {from} - {to}
-                                            </span>
+                                        {/* Group Header */}
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-center sm:text-left">
+                                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                                                <span className="font-bold text-lg text-[#3a2010]">
+                                                    ჯგუფი #{groupNo}
+                                                </span>
+                                                {maxStudent > 0 && (
+                                                    <span className="text-xs font-medium text-[#3a2010]/75">
+                                                        მაქს. {maxStudent} სტუდენტი
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    submittingGroupId !== null || alreadyChosen
+                                                }
+                                                onClick={() => handleSelectGroup(groupId)}
+                                                className={`bg-primary text-white font-bold px-6 py-2 rounded-full transition-transform shadow text-sm shrink-0 enabled:hover:opacity-90 enabled:active:scale-95 enabled:cursor-pointer disabled:cursor-not-allowed ${
+                                                    alreadyChosen || isThisSubmitting
+                                                        ? 'opacity-50'
+                                                        : ''
+                                                }`}
+                                            >
+                                                {alreadyChosen
+                                                    ? 'არჩეულია'
+                                                    : isThisSubmitting
+                                                      ? 'ემატება...'
+                                                      : 'აირჩიე'}
+                                            </button>
                                         </div>
 
-                                        <button
-                                            type="button"
-                                            disabled={!lecturer}
-                                            onClick={() => setSelectedLecturer(lecturer)}
-                                            className="font-bold text-base text-[#3a2010] enabled:underline enabled:cursor-pointer disabled:cursor-default text-center"
-                                        >
-                                            {lecturerName}
-                                        </button>
+                                        {/* Sessions List */}
+                                        <div className="border-t border-dashed border-[#9c784e]/40 pt-3 flex flex-col gap-2">
+                                            {sessions.length > 0 ? (
+                                                sessions.map((session, sIdx) => {
+                                                    const day = getSessionDay(session);
+                                                    const from = getSessionFrom(session);
+                                                    const to = getSessionTo(session);
+                                                    const lectureType =
+                                                        getSessionLectureType(
+                                                            session
+                                                        ).toLowerCase();
+                                                    const lecturer = getSessionLecturer(session);
+                                                    const lecturerName = lecturer
+                                                        ? `${getLecturerFirstName(lecturer)} ${getLecturerLastName(lecturer)}`.trim()
+                                                        : 'ლექტორი მითითებული არ არის';
+                                                    const dayName = DAY_NAMES[day] ?? `დღე ${day}`;
+                                                    const lectureTypeLabel =
+                                                        lectureType === 'seminar'
+                                                            ? 'სემინარი'
+                                                            : 'ლექცია';
+                                                    const sessionKey =
+                                                        session.id ??
+                                                        session.ID ??
+                                                        `${groupId}-${sIdx}`;
 
-                                        <button
-                                            type="button"
-                                            disabled={isSubmitting || alreadyChosen}
-                                            onClick={() => handleSelectGroup(groupId)}
-                                            className="bg-primary text-white font-bold px-6 py-2 rounded-full hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transition-all shadow cursor-pointer text-sm shrink-0"
-                                        >
-                                            {alreadyChosen
-                                                ? 'არჩეულია'
-                                                : isSubmitting
-                                                  ? 'ემატება...'
-                                                  : 'აირჩიე'}
-                                        </button>
+                                                    return (
+                                                        <div
+                                                            key={sessionKey}
+                                                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 rounded-xl bg-white/50 px-3.5 py-2 text-center sm:text-left"
+                                                        >
+                                                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5">
+                                                                <span className="inline-block self-center sm:self-auto rounded-full bg-[#9c784e]/15 px-2.5 py-0.5 text-xs font-semibold text-[#3a2010]">
+                                                                    {lectureTypeLabel}
+                                                                </span>
+                                                                <span className="text-sm text-[#3a2010]/85">
+                                                                    {dayName} · {from} - {to}
+                                                                </span>
+                                                            </div>
+
+                                                            <button
+                                                                type="button"
+                                                                disabled={!lecturer}
+                                                                onClick={() =>
+                                                                    setSelectedLecturer(lecturer)
+                                                                }
+                                                                className="font-semibold text-sm text-[#3a2010] enabled:underline enabled:cursor-pointer disabled:cursor-default text-center sm:text-right"
+                                                            >
+                                                                {lecturerName}
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })
+                                            ) : (
+                                                <p className="text-center text-sm text-[#3a2010]/70 py-1">
+                                                    ამ ჯგუფის განრიგი ჯერ არ არის დამატებული.
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
                                 );
                             })
