@@ -12,19 +12,18 @@ const axios = a.create({
     baseURL: BASE_URL,
 });
 
-let refreshPromise: Promise<void> | null = null;
+let refreshPromise: Promise<unknown> | null = null;
 let onAuthFailure: (() => void) | null = null;
 
 export function setAuthFailureHandler(handler: () => void) {
     onAuthFailure = handler;
 }
 
-function refreshSession(): Promise<void> {
+export function refreshSession(): Promise<unknown> {
     if (!refreshPromise) {
-        // Use raw `a` (not `axios`) so a 401 on refresh can't loop back into the interceptor
         refreshPromise = a
-            .post('/auth/refresh', {}, { baseURL: BASE_URL, withCredentials: true }) // match your Go route
-            .then(() => undefined)
+            .post('/refresh', {}, { baseURL: BASE_URL, withCredentials: true }) // match your Go route
+            .then((res) => res.data)
             .catch((err) => {
                 onAuthFailure?.();
                 throw err;

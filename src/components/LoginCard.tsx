@@ -23,18 +23,12 @@ function LoginCard() {
         setIsSubmitting(true);
 
         try {
-            const user = await login({ email: email.trim(), password });
+            const user = await login({
+                email: email.trim(),
+                password,
+                remember_me: remember,
+            });
             dispatch(setUser(user));
-
-            const serialized = JSON.stringify(user);
-            if (remember) {
-                localStorage.setItem('user', serialized);
-                sessionStorage.removeItem('user');
-            } else {
-                sessionStorage.setItem('user', serialized);
-                localStorage.removeItem('user');
-            }
-
             navigate('/');
         } catch (err) {
             if (axios.isAxiosError(err)) {
@@ -91,9 +85,6 @@ function LoginCard() {
                         />
                         Remember me
                     </label>
-                    <a href="#" className="hover:underline font-medium">
-                        Forgot Password?
-                    </a>
                 </div>
 
                 <Button

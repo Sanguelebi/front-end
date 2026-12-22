@@ -380,7 +380,7 @@ function Home() {
                                         credits={scredit}
                                         courseName={course?.name ?? course?.Name}
                                         facultyName={faculty?.Name ?? faculty?.name}
-                                        image="/course.svg"
+                                        image="subject-banners/8953bc43-785a-4e53-89bb-8397701ef7f4.png"
                                         onClick={() => setSelectedSubject(subject)}
                                     />
                                 );
