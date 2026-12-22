@@ -8,9 +8,11 @@ import SubjectCard from '@/components/SubjectCard';
 import MainModal from '@/components/MainModal';
 import SubjectItem from '@/components/SubjectItem';
 import { getStudentChoosableSubjects } from '@/services/subjectService';
+import { getRegistrationPeriod } from '@/services/registrationService';
 import { useLoaderData } from 'react-router-dom';
 import RegistrationClosed from '@/components/RegistrationClosed';
 import type { RegistrationPeriodLoaderData } from '@/routes/routeLoaders';
+import { store } from '@/store/store';
 
 import {
     addStudentPriority,
@@ -198,9 +200,6 @@ function getLecturerPhotoUrl(lecturer: LecturerInfo): string | null | undefined 
 }
 
 function ChoosePlatform() {
-    // This data allows us to store all the data from our back-end APis.
-    // Specifically, associated with the selected type of the
-    // Choosable Subjects, Student Priorities and Student Allowance.
     const { isRegistrationOpen, status, startsAt } =
         useLoaderData() as RegistrationPeriodLoaderData;
 
@@ -212,12 +211,59 @@ function ChoosePlatform() {
 
     const [addingSlotId, setAddingSlotId] = useState<number | null>(null);
     const [activeSubject, setActiveSubject] = useState<RawChoosableItem | null>(null);
+    const [viewingGroupId, setViewingGroupId] = useState<number | null>(null);
     const [modalError, setModalError] = useState<string | null>(null);
     const [submittingGroupId, setSubmittingGroupId] = useState<number | null>(null);
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
+
+    const refreshIfRegistrationEnded = useCallback(
+        async (err: unknown): Promise<boolean> => {
+            if (!isRegistrationOpen || store.getState().user.role !== 'student') {
+                return false;
+            }
+            if (!axios.isAxiosError(err)) return false;
+
+            const apiErr = String(
+                (err.response?.data as { error?: unknown } | undefined)?.error ?? ''
+            );
+            const isClosedMessage =
+                /not started|has ended|is closed|not open|not active|not scheduled|no registration/i.test(
+                    apiErr
+                );
+
+            if (err.response?.status !== 403 && !isClosedMessage) return false;
+
+            try {
+                const period = await getRegistrationPeriod();
+                if (!period) {
+                    window.location.reload();
+                    return true;
+                }
+                if (typeof period === 'object') {
+                    const data = period as unknown as Record<string, unknown>;
+                    const hasError = typeof data.error === 'string' && data.error.trim().length > 0;
+                    if (data.isOpen === false || data.isRegistrationOpen === false || hasError) {
+                        window.location.reload();
+                        return true;
+                    }
+                }
+                return false;
+            } catch (periodErr) {
+                if (
+                    axios.isAxiosError(periodErr) &&
+                    [403, 500, 503].includes(periodErr.response?.status ?? 0)
+                ) {
+                    window.location.reload();
+                    return true;
+                }
+                return false;
+            }
+        },
+        [isRegistrationOpen]
+    );
 
     const loadData = useCallback(async (type: SubjectType) => {
         setIsLoading(true);
@@ -352,33 +398,59 @@ function ChoosePlatform() {
         return existing.length > 0 ? existing : [1];
     }, [allowance, selectedType, filteredPriorities]);
 
-    const activeSubjectData = activeSubject ? unwrapSubject(activeSubject) : undefined;
+    const viewedEntry = viewingGroupId !== null ? groupLookup.get(viewingGroupId) : undefined;
+    const isViewingChosenGroup = Boolean(viewedEntry);
+
+    const activeSubjectData = isViewingChosenGroup
+        ? viewedEntry?.subject
+        : activeSubject
+          ? unwrapSubject(activeSubject)
+          : undefined;
     const activeSubjectDescription = getSubjectDescription(activeSubjectData);
     const activeSubjectSyllabusUrl = getSubjectSyllabusUrl(activeSubjectData);
 
     const activeGroups = useMemo(() => {
+        if (viewedEntry) return [viewedEntry.group];
         if (!activeSubject) return [];
         return [...unwrapGroups(activeSubject)].sort((a, b) => getGroupNo(a) - getGroupNo(b));
-    }, [activeSubject]);
+    }, [viewedEntry, activeSubject]);
 
     const slotTitlePrefix = selectedType === 'free' ? 'თავისუფალი არჩევანი' : 'პროფესიული არჩევანი';
     const categoryLabel = selectedType === 'free' ? 'თავისუფალი კრედიტი' : 'პროფესიული არჩევითი';
 
     const openAddModal = (slotId: number) => {
+        if (!isRegistrationOpen) return;
+        setViewingGroupId(null);
         setAddingSlotId(slotId);
         setActiveSubject(null);
         setModalError(null);
     };
 
+    const openPriorityDetails = (groupId: number) => {
+        if (!isRegistrationOpen || !groupLookup.has(groupId)) return;
+        setAddingSlotId(null);
+        setActiveSubject(null);
+        setModalError(null);
+        setViewingGroupId(groupId);
+    };
+
     const closeModals = () => {
         setAddingSlotId(null);
         setActiveSubject(null);
+        setViewingGroupId(null);
         setSelectedLecturer(undefined);
         setModalError(null);
     };
 
     const handleSelectGroup = async (groupId: number) => {
-        if (addingSlotId === null || submittingGroupId !== null) return;
+        if (
+            !isRegistrationOpen ||
+            isViewingChosenGroup ||
+            addingSlotId === null ||
+            submittingGroupId !== null
+        ) {
+            return;
+        }
         setModalError(null);
         setSubmittingGroupId(groupId);
 
@@ -392,6 +464,8 @@ function ChoosePlatform() {
             setPriorities(Array.isArray(updated) ? updated : []);
             closeModals();
         } catch (err) {
+            if (await refreshIfRegistrationEnded(err)) return;
+
             if (axios.isAxiosError(err)) {
                 const apiErr = err.response?.data?.error as string | undefined;
                 setModalError(apiErr || 'პრიორიტეტის დამატება ვერ მოხერხდა.');
@@ -404,13 +478,14 @@ function ChoosePlatform() {
     };
 
     const handleDeletePriority = async (priorityId: number) => {
-        if (deletingId !== null) return;
+        if (!isRegistrationOpen || deletingId !== null) return;
         setDeletingId(priorityId);
         try {
             await deleteStudentPriority(priorityId);
             const updated = await getStudentPriorities();
             setPriorities(Array.isArray(updated) ? updated : []);
-        } catch {
+        } catch (err) {
+            if (await refreshIfRegistrationEnded(err)) return;
             setError('პრიორიტეტის წაშლა ვერ მოხერხდა.');
         } finally {
             setDeletingId(null);
@@ -420,24 +495,16 @@ function ChoosePlatform() {
     const isSubjectPickerOpen =
         Boolean(isRegistrationOpen) && addingSlotId !== null && activeSubject === null;
     const isGroupPickerOpen =
-        Boolean(isRegistrationOpen) && addingSlotId !== null && activeSubject !== null;
+        Boolean(isRegistrationOpen) &&
+        ((addingSlotId !== null && activeSubject !== null) || isViewingChosenGroup);
     const isLecturerModalOpen = Boolean(isRegistrationOpen) && Boolean(selectedLecturer);
-
-    if (!isRegistrationOpen) {
-        return (
-            <RegistrationClosed
-                isRegistrationOpen={isRegistrationOpen}
-                status={status}
-                startsAt={startsAt}
-            />
-        );
-    }
 
     return (
         <main className="bg-background min-h-screen pb-16">
             <ChoosePlatformBanner
                 selectedType={selectedType}
                 onSelectType={(type) => {
+                    if (!isRegistrationOpen) return;
                     closeModals();
                     setSelectedType(type);
                 }}
@@ -445,7 +512,11 @@ function ChoosePlatform() {
 
             <div className="w-full max-w-[1240px] mx-auto px-4 md:px-8 mt-10 flex flex-col gap-8">
                 {!isRegistrationOpen ? (
-                    <RegistrationClosed />
+                    <RegistrationClosed
+                        isRegistrationOpen={isRegistrationOpen}
+                        status={status}
+                        startsAt={startsAt}
+                    />
                 ) : (
                     <>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -516,6 +587,14 @@ function ChoosePlatform() {
                                                             index={itemIndex + 1}
                                                             subject={subjectName}
                                                             group={groupNo}
+                                                            onSelect={
+                                                                info
+                                                                    ? () =>
+                                                                          openPriorityDetails(
+                                                                              item.subject_group_id
+                                                                          )
+                                                                    : undefined
+                                                            }
                                                             onDelete={() =>
                                                                 handleDeletePriority(item.id)
                                                             }
@@ -537,252 +616,276 @@ function ChoosePlatform() {
                 )}
             </div>
 
-            {/* Modal 1: Choosable Subject Cards */}
-            <MainModal
-                title={`აირჩიე საგანი (${slotTitlePrefix} #${addingSlotId !== null ? slotIds.indexOf(addingSlotId) + 1 : ''})`}
-                isOpen={isSubjectPickerOpen}
-                onClose={closeModals}
-                child={
-                    availableChoosableSubjects.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                            {availableChoosableSubjects.map((item, idx) => {
-                                const subj = unwrapSubject(item);
-                                const groups = unwrapGroups(item);
-                                const subjectId = getSubjectId(subj) || idx;
-                                const subjectName = getSubjectName(subj);
-                                const credits = getSubjectCredit(subj);
+            {isRegistrationOpen && (
+                <>
+                    {/* Modal 1: Choosable Subject Cards */}
+                    <MainModal
+                        title={`აირჩიე საგანი (${slotTitlePrefix} #${addingSlotId !== null ? slotIds.indexOf(addingSlotId) + 1 : ''})`}
+                        isOpen={isSubjectPickerOpen}
+                        onClose={closeModals}
+                        child={
+                            availableChoosableSubjects.length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                                    {availableChoosableSubjects.map((item, idx) => {
+                                        const subj = unwrapSubject(item);
+                                        const groups = unwrapGroups(item);
+                                        const subjectId = getSubjectId(subj) || idx;
+                                        const subjectName = getSubjectName(subj);
+                                        const credits = getSubjectCredit(subj);
 
-                                return (
-                                    <SubjectCard
-                                        key={subjectId}
-                                        title={subjectName}
-                                        credits={credits}
-                                        courseName={`${groups.length} ჯგუფი`}
-                                        facultyName={categoryLabel}
-                                        image="/course.svg"
-                                        onClick={() => {
-                                            setModalError(null);
-                                            setActiveSubject(item);
-                                        }}
+                                        return (
+                                            <SubjectCard
+                                                key={subjectId}
+                                                title={subjectName}
+                                                credits={credits}
+                                                courseName={`${groups.length} ჯგუფი`}
+                                                facultyName={categoryLabel}
+                                                image="/course.svg"
+                                                onClick={() => {
+                                                    setModalError(null);
+                                                    setActiveSubject(item);
+                                                }}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="flex flex-col items-center justify-center py-8 text-center gap-4">
+                                    <Icon
+                                        icon="akar-icons:clock"
+                                        className="text-primary size-20"
                                     />
-                                );
-                            })}
-                        </div>
-                    ) : (
-                        <div className="flex flex-col items-center justify-center py-8 text-center gap-4">
-                            <Icon icon="akar-icons:clock" className="text-primary size-20" />
-                            <p className="text-lg text-primary font-medium">
-                                თქვენთვის ასარჩევი საგანი ვერ მოიძებნა...
-                            </p>
-                        </div>
-                    )
-                }
-            />
+                                    <p className="text-lg text-primary font-medium">
+                                        თქვენთვის ასარჩევი საგანი ვერ მოიძებნა...
+                                    </p>
+                                </div>
+                            )
+                        }
+                    />
 
-            {/* Modal 2: Groups & Sessions for Selected Subject */}
-            <MainModal
-                title={
-                    activeSubjectData
-                        ? getSubjectName(activeSubjectData) || 'აირჩიე ჯგუფი'
-                        : 'აირჩიე ჯგუფი'
-                }
-                isOpen={isGroupPickerOpen}
-                onClose={closeModals}
-                child={
-                    <div className="flex flex-col gap-3.5">
-                        {/* Back Link, Syllabus Pill & Description */}
-                        <div className="flex flex-col gap-2.5 border-b border-dashed border-[#9c784e]/40 pb-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setModalError(null);
-                                        setActiveSubject(null);
-                                    }}
-                                    className="flex items-center gap-1 text-primary font-semibold hover:underline cursor-pointer text-sm shrink-0"
-                                >
-                                    <Icon icon="mdi:arrow-left" className="size-4" />
-                                    საგნებზე დაბრუნება
-                                </button>
-
-                                {activeSubjectSyllabusUrl ? (
-                                    <a
-                                        href={activeSubjectSyllabusUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1 text-xs font-semibold text-primary hover:bg-primary hover:text-white transition-colors shrink-0"
-                                    >
-                                        <Icon icon="mdi:file-pdf-box" className="size-4 shrink-0" />
-                                        სილაბუსის ნახვა
-                                    </a>
-                                ) : (
-                                    <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#9c784e]/50 bg-[#FDEACC]/70 px-3.5 py-1 text-xs font-medium leading-snug text-[#3a2010]/70 w-fit">
-                                        <Icon
-                                            icon="mdi:file-remove-outline"
-                                            className="size-3.5 shrink-0"
-                                        />
-                                        სილაბუსი ხელმისაწვდომი არ არის
-                                    </span>
-                                )}
-                            </div>
-
-                            <p className="text-sm leading-relaxed whitespace-pre-line text-[#3a2010]/85">
-                                {activeSubjectDescription ||
-                                    'ამ სასწავლო კურსის დეტალური აღწერა ჯერ არ არის დამატებული.'}
-                            </p>
-                        </div>
-
-                        {modalError && (
-                            <div className="bg-red-100 border border-red-400 text-red-800 px-4 py-2.5 rounded-xl text-sm font-medium">
-                                {modalError}
-                            </div>
-                        )}
-
-                        {activeGroups.length > 0 ? (
-                            activeGroups.map((group) => {
-                                const groupId = getGroupId(group);
-                                const groupNo = getGroupNo(group);
-                                const maxStudent = getGroupMaxStudent(group);
-                                const sessions = unwrapSessions(group);
-                                const alreadyChosen = chosenGroupIds.has(groupId);
-                                const isThisSubmitting = submittingGroupId === groupId;
-
-                                return (
+                    {/* Modal 2: Groups & Sessions (All Groups when picking, Chosen Group only when viewing) */}
+                    <MainModal
+                        title={
+                            activeSubjectData
+                                ? getSubjectName(activeSubjectData) || 'აირჩიე ჯგუფი'
+                                : 'აირჩიე ჯგუფი'
+                        }
+                        isOpen={isGroupPickerOpen}
+                        onClose={closeModals}
+                        child={
+                            <div className="flex flex-col gap-3.5">
+                                {/* Back Link (hidden in view mode), Syllabus Pill & Description */}
+                                <div className="flex flex-col gap-2.5 border-b border-dashed border-[#9c784e]/40 pb-3.5">
                                     <div
-                                        key={groupId}
-                                        className="flex flex-col gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-5 py-4 shadow-sm"
+                                        className={`flex flex-wrap items-center gap-2 ${
+                                            isViewingChosenGroup ? 'justify-end' : 'justify-between'
+                                        }`}
                                     >
-                                        {/* Group Header */}
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-center sm:text-left">
-                                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
-                                                <span className="font-bold text-lg text-[#3a2010]">
-                                                    ჯგუფი #{groupNo}
-                                                </span>
-                                                {maxStudent > 0 && (
-                                                    <span className="text-xs font-medium text-[#3a2010]/75">
-                                                        მაქს. {maxStudent} სტუდენტი
-                                                    </span>
-                                                )}
-                                            </div>
-
+                                        {!isViewingChosenGroup && (
                                             <button
                                                 type="button"
-                                                disabled={
-                                                    submittingGroupId !== null || alreadyChosen
-                                                }
-                                                onClick={() => handleSelectGroup(groupId)}
-                                                className={`bg-primary text-white font-bold px-6 py-2 rounded-full transition-transform shadow text-sm shrink-0 enabled:hover:opacity-90 enabled:active:scale-95 enabled:cursor-pointer disabled:cursor-not-allowed ${
-                                                    alreadyChosen || isThisSubmitting
-                                                        ? 'opacity-50'
-                                                        : ''
-                                                }`}
+                                                onClick={() => {
+                                                    setModalError(null);
+                                                    setActiveSubject(null);
+                                                }}
+                                                className="flex items-center gap-1 text-primary font-semibold hover:underline cursor-pointer text-sm shrink-0"
                                             >
-                                                {alreadyChosen
-                                                    ? 'არჩეულია'
-                                                    : isThisSubmitting
-                                                      ? 'ემატება...'
-                                                      : 'აირჩიე'}
+                                                <Icon icon="mdi:arrow-left" className="size-4" />
+                                                საგნებზე დაბრუნება
                                             </button>
-                                        </div>
+                                        )}
 
-                                        {/* Sessions List */}
-                                        <div className="border-t border-dashed border-[#9c784e]/40 pt-3 flex flex-col gap-2">
-                                            {sessions.length > 0 ? (
-                                                sessions.map((session, sIdx) => {
-                                                    const day = getSessionDay(session);
-                                                    const from = getSessionFrom(session);
-                                                    const to = getSessionTo(session);
-                                                    const lectureType =
-                                                        getSessionLectureType(
-                                                            session
-                                                        ).toLowerCase();
-                                                    const lecturer = getSessionLecturer(session);
-                                                    const lecturerName = lecturer
-                                                        ? `${getLecturerFirstName(lecturer)} ${getLecturerLastName(lecturer)}`.trim()
-                                                        : 'ლექტორი მითითებული არ არის';
-                                                    const dayName = DAY_NAMES[day] ?? `დღე ${day}`;
-                                                    const lectureTypeLabel =
-                                                        lectureType === 'seminar'
-                                                            ? 'სემინარი'
-                                                            : 'ლექცია';
-                                                    const sessionKey =
-                                                        session.id ??
-                                                        session.ID ??
-                                                        `${groupId}-${sIdx}`;
-
-                                                    return (
-                                                        <div
-                                                            key={sessionKey}
-                                                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 rounded-xl bg-white/50 px-3.5 py-2 text-center sm:text-left"
-                                                        >
-                                                            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5">
-                                                                <span className="inline-block self-center sm:self-auto rounded-full bg-[#9c784e]/15 px-2.5 py-0.5 text-xs font-semibold text-[#3a2010]">
-                                                                    {lectureTypeLabel}
-                                                                </span>
-                                                                <span className="text-sm text-[#3a2010]/85">
-                                                                    {dayName} · {from} - {to}
-                                                                </span>
-                                                            </div>
-
-                                                            <button
-                                                                type="button"
-                                                                disabled={!lecturer}
-                                                                onClick={() =>
-                                                                    setSelectedLecturer(lecturer)
-                                                                }
-                                                                className="font-semibold text-sm text-[#3a2010] enabled:underline enabled:cursor-pointer disabled:cursor-default text-center sm:text-right"
-                                                            >
-                                                                {lecturerName}
-                                                            </button>
-                                                        </div>
-                                                    );
-                                                })
-                                            ) : (
-                                                <p className="text-center text-sm text-[#3a2010]/70 py-1">
-                                                    ამ ჯგუფის განრიგი ჯერ არ არის დამატებული.
-                                                </p>
-                                            )}
-                                        </div>
+                                        {activeSubjectSyllabusUrl ? (
+                                            <a
+                                                href={activeSubjectSyllabusUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1 text-xs font-semibold text-primary hover:bg-primary hover:text-white transition-colors shrink-0"
+                                            >
+                                                <Icon
+                                                    icon="mdi:file-pdf-box"
+                                                    className="size-4 shrink-0"
+                                                />
+                                                სილაბუსის ნახვა
+                                            </a>
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#9c784e]/50 bg-[#FDEACC]/70 px-3.5 py-1 text-xs font-medium leading-snug text-[#3a2010]/70 w-fit">
+                                                <Icon
+                                                    icon="mdi:file-remove-outline"
+                                                    className="size-3.5 shrink-0"
+                                                />
+                                                სილაბუსი ხელმისაწვდომი არ არის
+                                            </span>
+                                        )}
                                     </div>
-                                );
-                            })
-                        ) : (
-                            <p className="text-center text-gray-600 py-4">
-                                ამ საგნისთვის ჯგუფები ჯერ არ არის დამატებული.
-                            </p>
-                        )}
-                    </div>
-                }
-            />
 
-            {/* 3. Lecturer Modal */}
-            <MainModal
-                title={
-                    selectedLecturer
-                        ? `${getLecturerFirstName(selectedLecturer)} ${getLecturerLastName(selectedLecturer)}`.trim()
-                        : 'ლექტორის ინფორმაცია'
-                }
-                isOpen={isLecturerModalOpen}
-                onClose={() => setSelectedLecturer(undefined)}
-                child={
-                    selectedLecturer && (
-                        <div className="flex flex-col items-center gap-4 text-center">
-                            {getLecturerPhotoUrl(selectedLecturer) && (
-                                <img
-                                    src={getLecturerPhotoUrl(selectedLecturer)!}
-                                    alt={`${getLecturerFirstName(selectedLecturer)} ${getLecturerLastName(selectedLecturer)}`.trim()}
-                                    className="size-28 rounded-full object-cover"
-                                />
-                            )}
+                                    <p className="text-sm leading-relaxed whitespace-pre-line text-[#3a2010]/85">
+                                        {activeSubjectDescription ||
+                                            'ამ სასწავლო კურსის დეტალური აღწერა ჯერ არ არის დამატებული.'}
+                                    </p>
+                                </div>
 
-                            <p className="text-gray-700">
-                                {getLecturerDescription(selectedLecturer) ||
-                                    'აღწერა მითითებული არ არის.'}
-                            </p>
-                        </div>
-                    )
-                }
-            />
+                                {modalError && !isViewingChosenGroup && (
+                                    <div className="bg-red-100 border border-red-400 text-red-800 px-4 py-2.5 rounded-xl text-sm font-medium">
+                                        {modalError}
+                                    </div>
+                                )}
+
+                                {activeGroups.length > 0 ? (
+                                    activeGroups.map((group) => {
+                                        const groupId = getGroupId(group);
+                                        const groupNo = getGroupNo(group);
+                                        const maxStudent = getGroupMaxStudent(group);
+                                        const sessions = unwrapSessions(group);
+                                        const alreadyChosen =
+                                            chosenGroupIds.has(groupId) || isViewingChosenGroup;
+                                        const isThisSubmitting = submittingGroupId === groupId;
+
+                                        return (
+                                            <div
+                                                key={groupId}
+                                                className="flex flex-col gap-3 bg-[#FDEACC] border-[2.5px] border-[#9c784e] rounded-2xl px-5 py-4 shadow-sm"
+                                            >
+                                                {/* Group Header */}
+                                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-center sm:text-left">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                                                        <span className="font-bold text-lg text-[#3a2010]">
+                                                            ჯგუფი #{groupNo}
+                                                        </span>
+                                                        {maxStudent > 0 && (
+                                                            <span className="text-xs font-medium text-[#3a2010]/75">
+                                                                მაქს. {maxStudent} სტუდენტი
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            submittingGroupId !== null ||
+                                                            alreadyChosen
+                                                        }
+                                                        onClick={() => handleSelectGroup(groupId)}
+                                                        className={`bg-primary text-white font-bold px-6 py-2 rounded-full transition-transform shadow text-sm shrink-0 enabled:hover:opacity-90 enabled:active:scale-95 enabled:cursor-pointer disabled:cursor-not-allowed ${
+                                                            alreadyChosen || isThisSubmitting
+                                                                ? 'opacity-50'
+                                                                : ''
+                                                        }`}
+                                                    >
+                                                        {alreadyChosen
+                                                            ? 'არჩეულია'
+                                                            : isThisSubmitting
+                                                              ? 'ემატება...'
+                                                              : 'აირჩიე'}
+                                                    </button>
+                                                </div>
+
+                                                {/* Sessions List */}
+                                                <div className="border-t border-dashed border-[#9c784e]/40 pt-3 flex flex-col gap-2">
+                                                    {sessions.length > 0 ? (
+                                                        sessions.map((session, sIdx) => {
+                                                            const day = getSessionDay(session);
+                                                            const from = getSessionFrom(session);
+                                                            const to = getSessionTo(session);
+                                                            const lectureType =
+                                                                getSessionLectureType(
+                                                                    session
+                                                                ).toLowerCase();
+                                                            const lecturer =
+                                                                getSessionLecturer(session);
+                                                            const lecturerName = lecturer
+                                                                ? `${getLecturerFirstName(lecturer)} ${getLecturerLastName(lecturer)}`.trim()
+                                                                : 'ლექტორი მითითებული არ არის';
+                                                            const dayName =
+                                                                DAY_NAMES[day] ?? `დღე ${day}`;
+                                                            const lectureTypeLabel =
+                                                                lectureType === 'seminar'
+                                                                    ? 'სემინარი'
+                                                                    : 'ლექცია';
+                                                            const sessionKey =
+                                                                session.id ??
+                                                                session.ID ??
+                                                                `${groupId}-${sIdx}`;
+
+                                                            return (
+                                                                <div
+                                                                    key={sessionKey}
+                                                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 rounded-xl bg-white/50 px-3.5 py-2 text-center sm:text-left"
+                                                                >
+                                                                    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5">
+                                                                        <span className="inline-block self-center sm:self-auto rounded-full bg-[#9c784e]/15 px-2.5 py-0.5 text-xs font-semibold text-[#3a2010]">
+                                                                            {lectureTypeLabel}
+                                                                        </span>
+                                                                        <span className="text-sm text-[#3a2010]/85">
+                                                                            {dayName} · {from} -{' '}
+                                                                            {to}
+                                                                        </span>
+                                                                    </div>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={!lecturer}
+                                                                        onClick={() =>
+                                                                            setSelectedLecturer(
+                                                                                lecturer
+                                                                            )
+                                                                        }
+                                                                        className="font-semibold text-sm text-[#3a2010] enabled:underline enabled:cursor-pointer disabled:cursor-default text-center sm:text-right"
+                                                                    >
+                                                                        {lecturerName}
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        })
+                                                    ) : (
+                                                        <p className="text-center text-sm text-[#3a2010]/70 py-1">
+                                                            ამ ჯგუფის განრიგი ჯერ არ არის
+                                                            დამატებული.
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                ) : (
+                                    <p className="text-center text-gray-600 py-4">
+                                        ამ საგნისთვის ჯგუფები ჯერ არ არის დამატებული.
+                                    </p>
+                                )}
+                            </div>
+                        }
+                    />
+
+                    {/* 3. Lecturer Modal */}
+                    <MainModal
+                        title={
+                            selectedLecturer
+                                ? `${getLecturerFirstName(selectedLecturer)} ${getLecturerLastName(selectedLecturer)}`.trim()
+                                : 'ლექტორის ინფორმაცია'
+                        }
+                        isOpen={isLecturerModalOpen}
+                        onClose={() => setSelectedLecturer(undefined)}
+                        child={
+                            selectedLecturer && (
+                                <div className="flex flex-col items-center gap-4 text-center">
+                                    {getLecturerPhotoUrl(selectedLecturer) && (
+                                        <img
+                                            src={getLecturerPhotoUrl(selectedLecturer)!}
+                                            alt={`${getLecturerFirstName(selectedLecturer)} ${getLecturerLastName(selectedLecturer)}`.trim()}
+                                            className="size-28 rounded-full object-cover"
+                                        />
+                                    )}
+
+                                    <p className="text-gray-700">
+                                        {getLecturerDescription(selectedLecturer) ||
+                                            'აღწერა მითითებული არ არის.'}
+                                    </p>
+                                </div>
+                            )
+                        }
+                    />
+                </>
+            )}
         </main>
     );
 }

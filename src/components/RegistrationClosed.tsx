@@ -1,63 +1,51 @@
-export type RegistrationStatus = 'OPEN' | 'CLOSED' | 'UPCOMING' | 'SCHEDULED' | 'INACTIVE';
+import { Icon } from '@iconify/react';
 
 interface RegistrationClosedProps {
+    isRegistrationOpen?: boolean;
     status?: string;
     startsAt?: string | null;
-    isRegistrationOpen?: boolean;
 }
 
-function formatDateTime(value?: string | null): string | null {
-    if (!value) return null;
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return null;
+const LABELS: Record<string, { title: string; subtitle: string }> = {
+    NOT_STARTED: {
+        title: 'რეგისტრაცია ჯერ არ დაწყებულა...',
+        subtitle: 'საგნების არჩევა ხელმისაწვდომი გახდება დაწყების შემდეგ.',
+    },
+    ENDED: {
+        title: 'რეგისტრაციის პერიოდი დასრულებულია...',
+        subtitle: 'ამჟამად საგნების არჩევა აქტიური არ არის.',
+    },
+    NOT_SCHEDULED: {
+        title: 'რეგისტრაცია დანიშნული არ არის...',
+        subtitle: 'ამჟამად საგნების არჩევა აქტიური არ არის.',
+    },
+    SERVER_ERROR: {
+        title: 'სერვერის შეცდომა...',
+        subtitle: 'რეგისტრაციის სტატუსის შემოწმება ვერ მოხერხდა.',
+    },
+    UNAVAILABLE: {
+        title: 'სერვისი დროებით მიუწვდომელია...',
+        subtitle: 'გთხოვთ სცადოთ მოგვიანებით.',
+    },
+    CLOSED: {
+        title: 'რეგისტრაცია ამჟამად დახურულია...',
+        subtitle: 'ამჟამად საგნების არჩევა აქტიური არ არის.',
+    },
+};
 
-    return new Intl.DateTimeFormat('ka-GE', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-    }).format(parsed);
-}
-
-function RegistrationClosed({
-    status,
-    startsAt = null,
+export default function RegistrationClosed({
     isRegistrationOpen,
+    status,
 }: RegistrationClosedProps) {
-    const normalizedStatus = status?.toUpperCase();
-    const formattedStart = formatDateTime(startsAt);
+    if (isRegistrationOpen) return null;
 
-    let title = 'რეგისტრაციის პერიოდი დასრულებულია...';
-    let description = 'ამჟამად საგნების არჩევა აქტიური არ არის.';
-
-    if (normalizedStatus === 'UPCOMING' || normalizedStatus === 'SCHEDULED') {
-        title = 'რეგისტრაცია მალე დაიწყება...';
-        description = formattedStart
-            ? `რეგისტრაცია დაიწყება: ${formattedStart}.`
-            : 'რეგისტრაციის დაწყების დრო და თარიღი მალე განახლდება.';
-    } else if (normalizedStatus === 'INACTIVE' || isRegistrationOpen === false) {
-        title = 'რეგისტრაციის პერიოდი დასრულებულია...';
-        description = 'ამჟამად საგნების არჩევა აქტიური არ არის.';
-    }
+    const label = LABELS[(status ?? 'CLOSED').toUpperCase()] ?? LABELS.CLOSED;
 
     return (
-        <div className="min-h-[10vh] flex flex-col items-center justify-center px-4 py-20 text-center">
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-24 w-24 text-primary"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2.2}
-            >
-                <circle cx="12" cy="12" r="9" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3.5 2" />
-            </svg>
-
-            <h2 className="mt-6 max-w-md text-2xl md:text-3xl font-bold leading-snug text-primary">
-                {title}
-            </h2>
-            <p className="mt-2 text-base font-medium text-primary/80">{description}</p>
+        <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
+            <Icon icon="akar-icons:clock" className="text-primary size-20" />
+            <h2 className="text-2xl md:text-3xl font-bold text-primary">{label.title}</h2>
+            <p className="text-sm text-primary/80">{label.subtitle}</p>
         </div>
     );
 }
-
-export default RegistrationClosed;
