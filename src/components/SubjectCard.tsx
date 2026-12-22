@@ -35,16 +35,19 @@ function SubjectCard({
             </div>
 
             <div className="flex flex-col gap-0.5 px-0.5">
+                {/* 1. სასწავლო კურსი */}
                 <h3 className="text-[#1a1a1a] font-semibold text-sm leading-snug line-clamp-2">
                     {title}
                 </h3>
 
-                <div className="flex items-center gap-1.5 text-primary text-xs font-medium">
+                {/* 2. პროგრამა / ფაკულტეტი */}
+                <span className="text-[#888] text-xs line-clamp-1">{hierarchyLabel}</span>
+
+                {/* 3. კრედიტები */}
+                <div className="flex items-center gap-1.5 text-primary text-xs font-medium mt-0.5">
                     <Icon icon="mdi:school-outline" className="text-primary w-3.5 h-3.5 shrink-0" />
                     <span>{credits} კრედიტი</span>
                 </div>
-
-                <span className="text-[#888] text-xs line-clamp-1">{hierarchyLabel}</span>
             </div>
         </div>
     );

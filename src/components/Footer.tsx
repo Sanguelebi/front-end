@@ -2,35 +2,16 @@ import { Icon } from '@iconify/react';
 
 function Footer() {
     return (
-        <footer className="bg-primary">
-            <div className="font-medium mx-20 p-12">
-                <div className=" flex justify-between">
-                    <h3 className="text-background text-2xl">Course Selection Platform</h3>
+        <footer className="bg-primary text-background">
+            <div className="max-w-3xl mx-auto px-6 py-10 flex flex-col items-center text-center gap-4">
+                <h3 className="text-3xl font-semibold tracking-tight">Course Selection Platform</h3>
 
-                    <div className="flex text-background capitalize gap-8">
-                        <ul className=" space-y-6 w-47">
-                            <li>topic</li>
-                            <li>page</li>
-                            <li>page</li>
-                            <li>page</li>
-                        </ul>
+                <p className="text-sm sm:text-base opacity-90 max-w-xl leading-relaxed">
+                    Course Selection Platform allows Students, Coordinators and Program Managers to
+                    have an easier time with choosing courses or managing the registration periods.
+                </p>
 
-                        <ul className="space-y-6 w-47">
-                            <li>topic</li>
-                            <li>page</li>
-                            <li>page</li>
-                            <li>page</li>
-                        </ul>
-
-                        <ul className="space-y-6 w-47">
-                            <li>topic</li>
-                            <li>page</li>
-                            <li>page</li>
-                            <li>page</li>
-                        </ul>
-                    </div>
-                </div>
-                <div className="flex gap-4">
+                <div className="flex items-center justify-center gap-5 my-2">
                     <a
                         href="https://www.facebook.com/sanguofficial/?locale=ka_GE"
                         target="_blank"
@@ -79,6 +60,8 @@ function Footer() {
                         />
                     </a>
                 </div>
+
+                <p className="text-sm opacity-80 mt-2">All rights reserved.</p>
             </div>
         </footer>
     );
