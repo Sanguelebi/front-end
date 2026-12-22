@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '@iconify/react';
 import type { Course, Role, User } from '@/models/api';
 
@@ -7,6 +7,7 @@ interface AdminUserDropdownProps {
     title: string;
     users: User[];
     courses: Course[];
+    searchQuery?: string;
     onAdd?: () => void;
     onSelectUser?: (user: User) => void;
 }
@@ -16,10 +17,17 @@ function AdminUserDropdown({
     title,
     users,
     courses,
+    searchQuery = '',
     onAdd,
     onSelectUser,
 }: AdminUserDropdownProps) {
     const [isOpen, setIsOpen] = useState(false);
+
+    useEffect(() => {
+        if (searchQuery.trim()) {
+            setIsOpen(true);
+        }
+    }, [searchQuery]);
 
     const filteredUsers = users.filter((user) => user.role === role);
 
@@ -44,14 +52,16 @@ function AdminUserDropdown({
                     {title} ({filteredUsers.length})
                 </span>
                 <div className="flex items-center gap-4">
-                    <button
-                        type="button"
-                        onClick={onAdd}
-                        aria-label="დამატება"
-                        className="cursor-pointer transition-all duration-150 hover:opacity-80 active:scale-95"
-                    >
-                        <Icon icon="mdi:plus-circle-outline" className="h-8 w-8" />
-                    </button>
+                    {onAdd && (
+                        <button
+                            type="button"
+                            onClick={onAdd}
+                            aria-label="დამატება"
+                            className="cursor-pointer transition-all duration-150 hover:opacity-80 active:scale-95"
+                        >
+                            <Icon icon="mdi:plus-circle-outline" className="h-8 w-8" />
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => setIsOpen((prev) => !prev)}
@@ -61,16 +71,18 @@ function AdminUserDropdown({
                     >
                         <Icon
                             icon="mdi:menu-down"
-                            className={`h-9 w-9 transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`}
+                            className={`h-9 w-9 transition-transform duration-150 ${
+                                isOpen ? '' : '-rotate-90'
+                            }`}
                         />
                     </button>
                 </div>
             </div>
 
             {isOpen && (
-                <div className="flex flex-col items-center gap-2 py-2">
+                <div className="grid grid-cols-1 gap-5 py-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                     {filteredUsers.length === 0 && (
-                        <p className="text-primary">მომხმარებლები ვერ მოიძებნა</p>
+                        <p className="col-span-full text-primary">მომხმარებლები ვერ მოიძებნა</p>
                     )}
                     {filteredUsers.map((user) => (
                         <button

@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { Icon } from '@iconify/react';
 import AdminUserDropdown from '@/components/AdminUserDropdown';
 import UserForm from '@/components/UserForm';
 import { getCourses } from '@/services/subjectService';
 import { createUser, deleteUser, getAllUsers, updateUser } from '@/services/userService';
-import type {
-    Course,
-    EditUserRequest,
-    RegisterUserRequest,
-    Role,
-    User,
-} from '@/models/api';
+import type { Course, EditUserRequest, RegisterUserRequest, Role, User } from '@/models/api';
 import type { UserFormData } from '@/validation/UserFormValidation';
 
 function buildCreatePayload(data: UserFormData): RegisterUserRequest {
@@ -79,6 +73,7 @@ function buildEditPayload(data: UserFormData): EditUserRequest {
 function AdminDashboard() {
     const [users, setUsers] = useState<User[]>([]);
     const [courses, setCourses] = useState<Course[]>([]);
+    const [searchQuery, setSearchQuery] = useState<string>('');
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -111,6 +106,22 @@ function AdminDashboard() {
     useEffect(() => {
         loadDashboardData();
     }, [loadDashboardData]);
+
+    const filteredUsers = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return users;
+
+        return users.filter((user) => {
+            const fullName = `${user.first_name} ${user.last_name}`.toLowerCase();
+            const email = (user.email ?? '').toLowerCase();
+            return (
+                user.first_name.toLowerCase().includes(q) ||
+                user.last_name.toLowerCase().includes(q) ||
+                fullName.includes(q) ||
+                email.includes(q)
+            );
+        });
+    }, [users, searchQuery]);
 
     const openAddModal = (role: Role) => {
         setEditingUser(null);
@@ -146,8 +157,7 @@ function AdminDashboard() {
         } catch (err) {
             if (axios.isAxiosError(err)) {
                 setFormError(
-                    (err.response?.data?.error as string | undefined) ||
-                        'ოპერაცია ვერ შესრულდა.'
+                    (err.response?.data?.error as string | undefined) || 'ოპერაცია ვერ შესრულდა.'
                 );
             } else {
                 setFormError('ოპერაცია ვერ შესრულდა.');
@@ -185,9 +195,7 @@ function AdminDashboard() {
               photoUrl: editingUser.photo_url ?? '',
               role: editingUser.role,
               studentStatus:
-                  editingUser.role === 'student'
-                      ? (editingUser.student_status ?? 'active')
-                      : null,
+                  editingUser.role === 'student' ? (editingUser.student_status ?? 'active') : null,
               courseId: editingUser.course_id ?? null,
               courseIds: editingUser.course_ids ?? [],
           }
@@ -218,35 +226,51 @@ function AdminDashboard() {
                 </div>
             ) : (
                 <>
+                    <div className="sticky top-0 z-20 bg-background py-3">
+                        <div className="mx-auto w-full max-w-md">
+                            <input
+                                type="search"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="მოძებნე სახელით ან მეილით..."
+                                className="w-full rounded-lg border border-border-primary/40 bg-background px-4 py-2.5 text-sm text-primary shadow-sm outline-none focus:border-primary"
+                            />
+                        </div>
+                    </div>
+
                     <AdminUserDropdown
                         role="manager"
                         title="პროგრამის ხელმძღვანელები"
-                        users={users}
+                        users={filteredUsers}
                         courses={courses}
+                        searchQuery={searchQuery}
                         onAdd={() => openAddModal('manager')}
                         onSelectUser={openEditModal}
                     />
                     <AdminUserDropdown
                         role="coordinator"
                         title="კოორდინატორები"
-                        users={users}
+                        users={filteredUsers}
                         courses={courses}
+                        searchQuery={searchQuery}
                         onAdd={() => openAddModal('coordinator')}
                         onSelectUser={openEditModal}
                     />
                     <AdminUserDropdown
                         role="student"
                         title="სტუდენტები"
-                        users={users}
+                        users={filteredUsers}
                         courses={courses}
+                        searchQuery={searchQuery}
                         onAdd={() => openAddModal('student')}
                         onSelectUser={openEditModal}
                     />
                     <AdminUserDropdown
                         role="admin"
                         title="ადმინები"
-                        users={users}
+                        users={filteredUsers}
                         courses={courses}
+                        searchQuery={searchQuery}
                         onAdd={() => openAddModal('admin')}
                         onSelectUser={openEditModal}
                     />

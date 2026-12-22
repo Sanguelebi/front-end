@@ -77,7 +77,7 @@ export const router = createBrowserRouter([
             {
                 path: '/admin/dashboard',
                 element: (
-                    <ProtectedRoute allowedRoles={['admin']}>
+                    <ProtectedRoute allowedRoles={['admin', 'superadmin']}>
                         <AdminDashboard />
                     </ProtectedRoute>
                 ),

@@ -38,7 +38,7 @@ function Header() {
         role === 'program_head' ||
         role === 'program_lead' ||
         role === 'პროგრამის ხელმძღვანელი';
-    const isAdmin = role === 'admin' || role === 'ადმინი';
+    const isAdmin = role === 'admin' || role === 'superadmin' || role === 'ადმინი';
     const isStudent = role === 'student' || role === 'სტუდენტი';
 
     // Default to guest if no recognized role is matched (or if role is empty/undefined)

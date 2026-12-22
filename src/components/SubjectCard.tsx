@@ -19,7 +19,7 @@ function SubjectCard({
     onClick,
     className = '',
 }: SubjectCardProps) {
-    const hierarchyLabel = [facultyName, courseName].filter(Boolean).join(' • ') || 'საგანი';
+    const hierarchyLabel = courseName;
 
     return (
         <div

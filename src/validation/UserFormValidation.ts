@@ -5,7 +5,7 @@ export const userSchema = z
         email: z.string().trim().email('ელფოსტა არასწორია').max(254),
         // Required for creation; optional when editing.
         password: z.string().trim(),
-        role: z.enum(['student', 'admin', 'manager', 'coordinator']),
+        role: z.enum(['student', 'admin', 'manager', 'coordinator', 'superadmin']),
         firstName: z.string().trim().min(1, 'სახელი აუცილებელია').max(255),
         lastName: z.string().trim().min(1, 'გვარი აუცილებელია').max(255),
         gender: z.enum(['male', 'female']),

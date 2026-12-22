@@ -6,8 +6,33 @@ import MainModal from '@/components/MainModal';
 import { Icon } from '@iconify/react';
 import { getCourses, getFaculties, getSubjects } from '@/services/subjectService';
 import type { Course, Faculty, GetSubjectsParams, Subject } from '@/models/api';
+import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 9;
+const MAX_FILTER_PAGES = 50;
+
+function getTotalPagesFromResponse(
+    data: unknown,
+    incomingLength: number,
+    currentPage: number
+): number | undefined {
+    const responseData = data as {
+        total_pages?: number;
+        totalPages?: number;
+        total?: number;
+    };
+
+    if (typeof responseData.total_pages === 'number') {
+        return Math.max(1, responseData.total_pages);
+    }
+    if (typeof responseData.totalPages === 'number') {
+        return Math.max(1, responseData.totalPages);
+    }
+    if (typeof responseData.total === 'number') {
+        return Math.max(1, Math.ceil(responseData.total / PAGE_SIZE));
+    }
+    return incomingLength < PAGE_SIZE ? currentPage : undefined;
+}
 
 function Home() {
     const [searchQuery, setSearchQuery] = useState<string>('');
@@ -19,21 +44,27 @@ function Home() {
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
     const [page, setPage] = useState<number>(1);
-    const [hasMore, setHasMore] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [retryCount, setRetryCount] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
+
+    const hasClientFilter = Boolean(selectedCourseId || selectedFacultyId);
+    const fetchPage = hasClientFilter ? 1 : page;
 
     // Debounce search input to avoid excessive API calls
     useEffect(() => {
         const timer = setTimeout(() => {
-            setDebouncedQuery(searchQuery.trim());
-            setPage(1);
+            const trimmed = searchQuery.trim();
+            if (trimmed !== debouncedQuery) {
+                setDebouncedQuery(trimmed);
+                setPage(1);
+            }
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [searchQuery]);
+    }, [searchQuery, debouncedQuery]);
 
     // Load faculties and courses once for hierarchy resolution & filtering
     useEffect(() => {
@@ -83,7 +114,7 @@ function Home() {
     useEffect(() => {
         let cancelled = false;
 
-        const isFirstPage = page === 1;
+        const isFirstPage = fetchPage === 1;
         if (isFirstPage) {
             setIsLoading(true);
         } else {
@@ -91,80 +122,123 @@ function Home() {
         }
         setError(null);
 
-        const params: GetSubjectsParams = {
-            page,
-            page_size: PAGE_SIZE,
+        const loadSubjects = async () => {
+            try {
+                if (!hasClientFilter) {
+                    const params: GetSubjectsParams = {
+                        page: fetchPage,
+                        page_size: PAGE_SIZE,
+                    };
+
+                    if (debouncedQuery) {
+                        params.name = debouncedQuery;
+                    }
+
+                    const data = await getSubjects(params);
+                    if (cancelled) return;
+
+                    const incoming = data.subjects ?? [];
+                    setSubjects(incoming);
+
+                    const rawTotalPages = getTotalPagesFromResponse(
+                        data,
+                        incoming.length,
+                        fetchPage
+                    );
+                    setTotalPages(rawTotalPages ?? fetchPage + 1);
+                    return;
+                }
+
+                const collected: Subject[] = [];
+                const seenIds = new Set<number>();
+
+                for (let currentPage = 1; currentPage <= MAX_FILTER_PAGES; currentPage += 1) {
+                    const params: GetSubjectsParams = {
+                        page: currentPage,
+                        page_size: PAGE_SIZE,
+                    };
+
+                    if (debouncedQuery) {
+                        params.name = debouncedQuery;
+                    }
+
+                    const data = await getSubjects(params);
+                    if (cancelled) return;
+
+                    const incoming = data.subjects ?? [];
+                    if (incoming.length === 0) break;
+
+                    let newItemsCount = 0;
+                    for (const item of incoming) {
+                        const sid = item.id ?? item.ID;
+                        if (typeof sid === 'number' && sid !== 0) {
+                            if (seenIds.has(sid)) continue;
+                            seenIds.add(sid);
+                        }
+                        collected.push(item);
+                        newItemsCount += 1;
+                    }
+
+                    if (newItemsCount === 0) break;
+
+                    const rawTotalPages = getTotalPagesFromResponse(
+                        data,
+                        incoming.length,
+                        currentPage
+                    );
+                    if (rawTotalPages !== undefined && currentPage >= rawTotalPages) {
+                        break;
+                    }
+                }
+
+                if (cancelled) return;
+                setSubjects(collected);
+            } catch {
+                if (cancelled) return;
+                setError('საგნების ჩატვირთვა ვერ მოხერხდა.');
+            } finally {
+                if (!cancelled) {
+                    setIsLoading(false);
+                    setIsLoadingMore(false);
+                }
+            }
         };
 
-        if (debouncedQuery) {
-            params.name = debouncedQuery;
-        }
-        if (selectedFacultyId && !Number.isNaN(Number(selectedFacultyId))) {
-            params.faculty = Number(selectedFacultyId);
-        }
-        if (selectedCourseId && !Number.isNaN(Number(selectedCourseId))) {
-            params.course_id = Number(selectedCourseId);
-        }
-
-        getSubjects(params)
-            .then((data) => {
-                if (cancelled) return;
-                const incoming = data.subjects ?? [];
-                setSubjects((prev) => (isFirstPage ? incoming : [...prev, ...incoming]));
-                setHasMore(Boolean(data.has_more));
-            })
-            .catch(() => {
-                if (cancelled) return;
-                setError('საგნების ჩატვირთვა ვერ მოხერხდა. შეამოწმეთ სერვერთან კავშირი.');
-            })
-            .finally(() => {
-                if (cancelled) return;
-                setIsLoading(false);
-                setIsLoadingMore(false);
-            });
+        loadSubjects();
 
         return () => {
             cancelled = true;
         };
-    }, [debouncedQuery, selectedFacultyId, selectedCourseId, page, retryCount]);
+    }, [debouncedQuery, hasClientFilter, fetchPage, retryCount]);
 
-    const displayedSubjects = useMemo(() => {
+    const filteredSubjects = useMemo(() => {
+        if (!hasClientFilter) return subjects;
+
         return subjects.filter((subject) => {
             const subjectCourseId = subject.course_id ?? subject.CourseID ?? 0;
             if (selectedCourseId && String(subjectCourseId) !== selectedCourseId) {
                 return false;
             }
-            if (selectedFacultyId) {
+            if (selectedFacultyId && courses.length > 0) {
                 const course = courseMap.get(subjectCourseId);
                 const courseFacultyId = course?.faculty_id ?? course?.FacultyID;
-                if (course && String(courseFacultyId ?? '') !== selectedFacultyId) {
+                if (!course || String(courseFacultyId ?? '') !== selectedFacultyId) {
                     return false;
                 }
             }
             return true;
         });
-    }, [subjects, courseMap, selectedCourseId, selectedFacultyId]);
+    }, [subjects, hasClientFilter, courses.length, courseMap, selectedCourseId, selectedFacultyId]);
 
-    // When filtering by course or faculty, advance pages automatically if current slice has 0 matches
-    useEffect(() => {
-        const hasActiveFilter = Boolean(selectedCourseId || selectedFacultyId);
-        if (
-            !isLoading &&
-            !isLoadingMore &&
-            hasActiveFilter &&
-            displayedSubjects.length === 0 &&
-            hasMore
-        ) {
-            setPage((prev) => prev + 1);
-        }
-    }, [
-        isLoading,
-        isLoadingMore,
-        selectedCourseId,
-        selectedFacultyId,
-        displayedSubjects.length,
-        hasMore,
-    ]);
+    const effectiveTotalPages = hasClientFilter
+        ? Math.max(1, Math.ceil(filteredSubjects.length / PAGE_SIZE))
+        : totalPages;
+
+    const displayedSubjects = useMemo(() => {
+        if (!hasClientFilter) return filteredSubjects;
+        const start = (page - 1) * PAGE_SIZE;
+        return filteredSubjects.slice(start, start + PAGE_SIZE);
+    }, [filteredSubjects, hasClientFilter, page]);
 
     const handleFacultyChange = (facultyId: string) => {
         setSelectedFacultyId(facultyId);
@@ -313,15 +387,13 @@ function Home() {
                             })}
                         </div>
 
-                        {hasMore && (
-                            <button
-                                type="button"
+                        {effectiveTotalPages > 1 && (
+                            <Pagination
+                                currentPage={page}
+                                totalPages={effectiveTotalPages}
                                 disabled={isLoadingMore}
-                                onClick={() => setPage((prev) => prev + 1)}
-                                className="px-8 py-2.5 rounded-full bg-primary text-white font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
-                            >
-                                {isLoadingMore ? 'იტვირთება...' : 'მეტის ჩვენება'}
-                            </button>
+                                onPageChange={(nextPage) => setPage(nextPage)}
+                            />
                         )}
                     </div>
                 ) : (

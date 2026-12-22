@@ -1,7 +1,7 @@
 // ==========================================
 // 1. src/models/api.ts
 // ==========================================
-export type Role = 'student' | 'coordinator' | 'manager' | 'admin';
+export type Role = 'student' | 'coordinator' | 'manager' | 'admin' | 'superadmin';
 export type Gender = 'male' | 'female';
 export type StudentStatus = 'active' | 'inactive' | 'academicPause';
 export type SubjectType = 'professional' | 'free';
