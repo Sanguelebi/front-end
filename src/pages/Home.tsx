@@ -5,6 +5,7 @@ import SubjectCard from '@/components/SubjectCard';
 import { Icon } from '@iconify/react';
 import { getCourses, getFaculties, getSubjects } from '@/services/subjectService';
 import type { Course, Faculty, GetSubjectsParams, Subject } from '@/models/api';
+import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 9;
 
@@ -17,21 +18,24 @@ function Home() {
     const [courses, setCourses] = useState<Course[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
     const [page, setPage] = useState<number>(1);
-    const [hasMore, setHasMore] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [retryCount, setRetryCount] = useState<number>(0);
+    const [totalPages, setTotalPages] = useState<number>(1);
 
     // Debounce search input to avoid excessive API calls
     useEffect(() => {
         const timer = setTimeout(() => {
-            setDebouncedQuery(searchQuery.trim());
-            setPage(1);
+            const trimmed = searchQuery.trim();
+            if (trimmed !== debouncedQuery) {
+                setDebouncedQuery(trimmed);
+                setPage(1);
+            }
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [searchQuery]);
+    }, [searchQuery, debouncedQuery]);
 
     // Load faculties and courses once for hierarchy resolution & filtering
     useEffect(() => {
@@ -108,17 +112,38 @@ function Home() {
             .then((data) => {
                 if (cancelled) return;
                 const incoming = data.subjects ?? [];
-                setSubjects((prev) => (isFirstPage ? incoming : [...prev, ...incoming]));
-                setHasMore(Boolean(data.has_more));
+                setSubjects(incoming);
+
+                const responseData = data as {
+                    total_pages?: number;
+                    totalPages?: number;
+                    total?: number;
+                };
+
+                const rawTotalPages =
+                    responseData.total_pages ??
+                    responseData.totalPages ??
+                    (typeof responseData.total === 'number'
+                        ? Math.max(1, Math.ceil(responseData.total / PAGE_SIZE))
+                        : undefined);
+
+                setTotalPages(
+                    typeof rawTotalPages === 'number'
+                        ? Math.max(1, rawTotalPages)
+                        : incoming.length < PAGE_SIZE
+                          ? page
+                          : page + 1
+                );
             })
             .catch(() => {
                 if (cancelled) return;
-                setError('საგნების ჩატვირთვა ვერ მოხერხდა. შეამოწმეთ სერვერთან კავშირი.');
+                setError('საგნების ჩატვირთვა ვერ მოხერხდა.');
             })
             .finally(() => {
-                if (cancelled) return;
-                setIsLoading(false);
-                setIsLoadingMore(false);
+                if (!cancelled) {
+                    setIsLoading(false);
+                    setIsLoadingMore(false);
+                }
             });
 
         return () => {
@@ -142,27 +167,6 @@ function Home() {
             return true;
         });
     }, [subjects, courseMap, selectedCourseId, selectedFacultyId]);
-
-    // When filtering by course or faculty, advance pages automatically if current slice has 0 matches
-    useEffect(() => {
-        const hasActiveFilter = Boolean(selectedCourseId || selectedFacultyId);
-        if (
-            !isLoading &&
-            !isLoadingMore &&
-            hasActiveFilter &&
-            displayedSubjects.length === 0 &&
-            hasMore
-        ) {
-            setPage((prev) => prev + 1);
-        }
-    }, [
-        isLoading,
-        isLoadingMore,
-        selectedCourseId,
-        selectedFacultyId,
-        displayedSubjects.length,
-        hasMore,
-    ]);
 
     const handleFacultyChange = (facultyId: string) => {
         setSelectedFacultyId(facultyId);
@@ -280,15 +284,16 @@ function Home() {
                             })}
                         </div>
 
-                        {hasMore && (
-                            <button
-                                type="button"
+                        {totalPages > 1 && (
+                            <Pagination
+                                currentPage={page}
+                                totalPages={totalPages}
                                 disabled={isLoadingMore}
-                                onClick={() => setPage((prev) => prev + 1)}
-                                className="px-8 py-2.5 rounded-full bg-primary text-white font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
-                            >
-                                {isLoadingMore ? 'იტვირთება...' : 'მეტის ჩვენება'}
-                            </button>
+                                onPageChange={(nextPage) => {
+                                    setPage(nextPage);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                            />
                         )}
                     </div>
                 ) : (

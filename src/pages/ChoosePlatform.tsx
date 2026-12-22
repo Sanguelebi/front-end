@@ -10,6 +10,8 @@ import SubjectItem from '@/components/SubjectItem';
 import { getStudentChoosableSubjects } from '@/services/subjectService';
 import { useLoaderData } from 'react-router-dom';
 import RegistrationClosed from '@/components/RegistrationClosed';
+import type { RegistrationPeriodLoaderData } from '@/routes/routeLoaders';
+
 import {
     addStudentPriority,
     deleteStudentPriority,
@@ -121,7 +123,12 @@ function getLecturerPhotoUrl(lecturer: LecturerInfo): string | null | undefined 
 }
 
 function ChoosePlatform() {
-    const { isOpen: isRegistrationOpen } = useLoaderData() as { isOpen: boolean };
+    // This data allows us to store all the data from our back-end APis.
+    // Specifically, associated with the selected type of the
+    // Choosable Subjects, Student Priorities and Student Allowance.
+    const { isRegistrationOpen, status, startsAt } =
+        useLoaderData() as RegistrationPeriodLoaderData;
+
     const [selectedType, setSelectedType] = useState<SubjectType>('free');
     const [priorities, setPriorities] = useState<StudentPriority[]>([]);
     const [choosableSubjects, setChoosableSubjects] = useState<RawChoosableItem[]>([]);
@@ -338,6 +345,16 @@ function ChoosePlatform() {
     const isGroupPickerOpen =
         Boolean(isRegistrationOpen) && addingSlotId !== null && activeSubject !== null;
     const isLecturerModalOpen = Boolean(isRegistrationOpen) && Boolean(selectedLecturer);
+
+    if (!isRegistrationOpen) {
+        return (
+            <RegistrationClosed
+                isRegistrationOpen={isRegistrationOpen}
+                status={status}
+                startsAt={startsAt}
+            />
+        );
+    }
 
     return (
         <main className="bg-background min-h-screen pb-16">
