@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ImageCarousel from '@/components/ImageCarousel';
 import CourseSearch from '@/components/CourseSearch';
 import SubjectCard from '@/components/SubjectCard';
+import MainModal from '@/components/MainModal';
 import { Icon } from '@iconify/react';
 import { getCourses, getFaculties, getSubjects } from '@/services/subjectService';
 import type { Course, Faculty, GetSubjectsParams, Subject } from '@/models/api';
@@ -16,6 +17,7 @@ function Home() {
     const [faculties, setFaculties] = useState<Faculty[]>([]);
     const [courses, setCourses] = useState<Course[]>([]);
     const [subjects, setSubjects] = useState<Subject[]>([]);
+    const [selectedSubject, setSelectedSubject] = useState<Subject | null>(null);
     const [page, setPage] = useState<number>(1);
     const [hasMore, setHasMore] = useState<boolean>(false);
     const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -189,6 +191,24 @@ function Home() {
         setPage(1);
     };
 
+    const selectedSubjectTitle = selectedSubject?.name ?? selectedSubject?.Name ?? '';
+    const selectedSubjectCredits = selectedSubject?.credit ?? selectedSubject?.Credit ?? 0;
+    const selectedSubjectDescription = selectedSubject?.description ?? selectedSubject?.Description;
+    const selectedSubjectCourse = selectedSubject
+        ? courseMap.get(selectedSubject.course_id ?? selectedSubject.CourseID ?? 0)
+        : undefined;
+    const selectedSubjectCourseName = selectedSubjectCourse?.name ?? selectedSubjectCourse?.Name;
+    const selectedSubjectFacultyId =
+        selectedSubjectCourse?.faculty_id ?? selectedSubjectCourse?.FacultyID;
+    const selectedSubjectFaculty =
+        selectedSubjectFacultyId !== undefined
+            ? facultyMap.get(selectedSubjectFacultyId)
+            : undefined;
+    const selectedSubjectFacultyName = selectedSubjectFaculty?.Name ?? selectedSubjectFaculty?.name;
+    const selectedHierarchyLabel =
+        [selectedSubjectFacultyName, selectedSubjectCourseName].filter(Boolean).join(' • ') ||
+        'საგანი';
+
     return (
         <main className="min-h-screen bg-background py-8 px-4 md:px-8 flex flex-col gap-8 md:gap-10">
             <ImageCarousel
@@ -287,7 +307,7 @@ function Home() {
                                         courseName={course?.name ?? course?.Name}
                                         facultyName={faculty?.Name ?? faculty?.name}
                                         image="/course.svg"
-                                        onClick={() => console.log('არჩეული საგანი:', subject)}
+                                        onClick={() => setSelectedSubject(subject)}
                                     />
                                 );
                             })}
@@ -327,6 +347,47 @@ function Home() {
                     </div>
                 )}
             </div>
+
+            <MainModal
+                title={selectedSubjectTitle}
+                isOpen={selectedSubject !== null}
+                onClose={() => setSelectedSubject(null)}
+            >
+                {selectedSubject && (
+                    <>
+                        {/* სურათი */}
+                        <div className="rounded-xl overflow-hidden aspect-[4/3] w-full bg-gray-100 shrink-0">
+                            <img
+                                src="/course.svg"
+                                alt={selectedSubjectTitle}
+                                className="w-full h-full object-cover"
+                            />
+                        </div>
+
+                        {/* ინფორმაცია */}
+                        <div className="flex flex-col items-center text-center gap-1.5">
+                            <p className="text-[#666] text-sm">{selectedHierarchyLabel}</p>
+
+                            <div className="flex items-center gap-1.5 text-primary text-sm font-medium mt-0.5">
+                                <Icon
+                                    icon="mdi:school-outline"
+                                    className="text-primary w-4 h-4 shrink-0"
+                                />
+                                <span>{selectedSubjectCredits} კრედიტი</span>
+                            </div>
+                        </div>
+
+                        {/* გამყოფი ხაზი */}
+                        <hr className="border-dashed border-gray-300" />
+
+                        {/* აღწერა */}
+                        <p className="text-[#444] text-sm leading-relaxed">
+                            {selectedSubjectDescription ||
+                                'ამ სასწავლო კურსის დეტალური აღწერა ჯერ არ არის დამატებული.'}
+                        </p>
+                    </>
+                )}
+            </MainModal>
         </main>
     );
 }
